@@ -125,6 +125,9 @@ function wheelFx(dt){const p=race.player,k=p.drift||p.brake&&p.v>14||p.thr&&p.v<
 // ---------- cameras ----------
 const o1={},o2={},tmp=new V3();
 function offset(f){const a=innerWidth>innerHeight?f:0;if(a)camera.setViewOffset(innerWidth,innerHeight,-innerWidth*a,0,innerWidth,innerHeight);else camera.clearViewOffset()}
+/** the result view sways between our car and the others: it looks back at those who came later, or ahead when most cars were faster */
+const shot={a:.18,sway:.05,d:9.2,h:2.4,look:.75,f:40,off:.05};
+function camResult(){const n=race.cars.length,r=pay.rank,m=r%2?-1:1,a=m*(shot.a+Math.sin(spin)*shot.sway);camOrbit(r>n/2?a:Math.PI-a,shot.d,shot.h,innerWidth>innerHeight?shot.look:-1.8,shot.f,shot.off)}
 function camOrbit(ang,dist,h,look,f,off){const c=hero.position,a=hero.rotation.y+ang;camera.position.set(c.x+Math.sin(a)*dist,c.y+h,c.z+Math.cos(a)*dist);camera.lookAt(c.x,c.y+look,c.z);camera.fov=innerWidth>innerHeight?f:f*1.55;offset(off);camera.updateProjectionMatrix()}
 function camRace(dt,prog,a,c){
   camA=lerp(camA,a,1-Math.exp(-dt*9));const want=51+c.v*.085+(c.boost?7:0);fov=lerp(fov,want,1-Math.exp(-dt*4));camera.clearViewOffset();const s=T.start+prog;
@@ -133,8 +136,8 @@ function camRace(dt,prog,a,c){
   shake=Math.max(0,shake-dt*2.2);const k=shake*shake*.35+c.v*c.v*9e-7+(c.boost?.006:0);camera.position.x+=(Math.random()-.5)*k;camera.position.y+=(Math.random()-.5)*k;camera.fov=fov*(innerWidth<innerHeight?1.35:1);camera.updateProjectionMatrix()}
 // ---------- HUD ----------
 const gg=$('gauge').getContext('2d'),mg=$('map').getContext('2d');let mapBg,mapF,hudT=0;const set=(id,v)=>{const e=$(id);if(e._v!==v){e._v=v;e.textContent=v}};
-function drawMap(){let a=1e9,b=-1e9,c=1e9,d=-1e9;for(let i=0;i<T.N;i++){a=Math.min(a,T.X[i]);b=Math.max(b,T.X[i]);c=Math.min(c,T.Z[i]);d=Math.max(d,T.Z[i])}const k=252/Math.max(b-a,d-c);mapF=(x,z)=>[150+(x-(a+b)/2)*k,150+(z-(c+d)/2)*k];
-  mapBg=document.createElement('canvas');mapBg.width=mapBg.height=300;const g=mapBg.getContext('2d');g.lineJoin=g.lineCap='round';for(const[w,s]of[[17,'#0c1013b0'],[7,'#fffdf2']]){g.beginPath();for(let i=0;i<T.N;i+=3)g.lineTo(...mapF(T.X[i],T.Z[i]));if(T.closed)g.closePath();g.lineWidth=w;g.strokeStyle=s;g.stroke()}const f=T.at(T.closed?0:T.start+T.total);g.fillStyle='#d8321c';const[x,y]=mapF(f.x,f.z);g.fillRect(x-7,y-7,14,14)}
+function drawMap(){let a=1e9,b=-1e9,c=1e9,d=-1e9;const n=T.closed?T.N:Math.ceil((T.start+T.total)/T.ds)+3;for(let i=0;i<n;i++){a=Math.min(a,T.X[i]);b=Math.max(b,T.X[i]);c=Math.min(c,T.Z[i]);d=Math.max(d,T.Z[i])}const k=252/Math.max(b-a,d-c);mapF=(x,z)=>[150+(x-(a+b)/2)*k,150+(z-(c+d)/2)*k];
+  mapBg=document.createElement('canvas');mapBg.width=mapBg.height=300;const g=mapBg.getContext('2d');g.lineJoin=g.lineCap='round';for(const[w,s]of[[17,'#0c1013b0'],[7,'#fffdf2']]){g.beginPath();for(let i=0;i<n;i+=3)g.lineTo(...mapF(T.X[i],T.Z[i]));if(T.closed)g.closePath();g.lineWidth=w;g.strokeStyle=s;g.stroke()}const f=T.at(T.closed?0:T.start+T.total);g.fillStyle='#d8321c';const[x,y]=mapF(f.x,f.z);g.fillRect(x-7,y-7,14,14)}
 function say(m){if(m===lastMsg)return;lastMsg=m;const e=$('msg');e.textContent=m;e.classList.remove('pop');if(m){void e.offsetWidth;e.classList.add('pop')}}
 let toastT;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),1100)}
 function hud(dt,gear){
@@ -152,11 +155,12 @@ function tags(){const list=[...$('tags').children],put=[];race.cars.slice(1).for
 function frame(now){
   requestAnimationFrame(frame);const raw=(now-last)/1000;last=now;if(building)return;const dt=Math.min(.1,Math.max(0,raw));t+=dt;
   const open=race?.duel&&!race.alone;if(state==='paused'&&!open)return;let focus=hero.position; // a race against a friend runs on behind the menu
+  if(world.e.night)beam.intensity=(state==='result'?10:60)*world.e.night; // the result camera looks straight into the headlights
   if(race&&(state==='race'||state==='result'||state==='paused')){
     const out=state==='result';drive(open?raw:dt);
     const al=acc/DT,p=race.player,I=(c,a,b)=>c[a]===undefined?c[b]:lerp(c[a],c[b],al);
-    race.cars.forEach((c,i)=>{const m=i?models[i-1]:hero;pose(m,T,I(c,'p0','prog'),I(c,'a0','a'),I(c,'h0','psi'),I(c,'l0','slip'),c,dt);if(i){const d=c.prog-p.prog;m.visible=(d>-60&&d<420||T.closed&&Math.abs(d)>T.len-60)&&(!out||m.position.distanceToSquared(hero.position)>700)}});
-    if(!out)camRace(dt,I(p,'p0','prog'),I(p,'a0','a'),p);else{spin+=dt*.16;camOrbit(.75+spin,8.2,1.7,.65,40,.05);hero.visible=true}
+    race.cars.forEach((c,i)=>{const m=i?models[i-1]:hero;pose(m,T,I(c,'p0','prog'),I(c,'a0','a'),I(c,'h0','psi'),I(c,'l0','slip'),c,dt);if(i){const d=c.prog-p.prog;m.visible=(d>(out?-420:-60)&&d<420||T.closed&&Math.abs(d)>T.len-60)&&(!out||m.position.distanceToSquared(camera.position)>9)}});
+    if(!out)camRace(dt,I(p,'p0','prog'),I(p,'a0','a'),p);else{spin+=dt*.35;camResult();hero.visible=true}
     const gear=engine(p,p.spec.top,dt);if(!out){hud(dt,gear);wheelFx(dt)}tags();if(out&&race.duel&&(listT-=dt)<0){listT=.5;duelResult()}
     glow.material.opacity=lerp(glow.material.opacity,p.boost?.85+Math.random()*.25:0,.25);glow.visible=glow.material.opacity>.01;if(glow.visible){tmp.set(0,.05,3.5).applyMatrix4(hero.matrixWorld);glow.position.copy(tmp);glow.rotation.copy(hero.rotation)}
     if(endT&&!out){endT+=dt;if(endT>1.9)results()}
@@ -210,10 +214,10 @@ function duelResult(){if(!race?.duel||!race.player.fin)return;const p=race.playe
   $('rDuel').textContent=f.fin?Math.abs(d)<.005?'A dead heat with your friend':d>0?`You beat your friend by ${d.toFixed(2)} s`:`Your friend was ${(-d).toFixed(2)} s faster`:race.alone?'Your friend left the race':'Your friend is still racing';
   $('againBtn').hidden=race.duel!=='host';$('againBtn').disabled=!net.peer||!net.free;$('rWait').textContent=!net.peer?'Your friend is no longer connected.':race.duel==='guest'?'Your friend starts the next race.':''}
 function results(){if(race.duel){const p=race.player,place=prize(p.rank);pay={rank:p.rank,st:0,time:p.fin,rows:[[ord(p.rank)+' place',place],...(race.driftPay?[['Drifts and overtakes',race.driftPay]]:[])]};pay.total=pay.rows.reduce((a,b)=>a+b[1],0);save.coins+=pay.total;store()}
-  show('result');$('rPos').textContent=pay.rank===1?'Victory':ord(pay.rank)+' place';$('rTime').textContent=fmt(pay.time)+(pay.record?', your best time':'');$('rStars').innerHTML='★'.repeat(pay.st)+`<span class="off">${'★'.repeat(3-pay.st)}</span>`;
+  spin=0;show('result');$('rPos').textContent=pay.rank===1?'Victory':ord(pay.rank)+' place';$('rTime').textContent=fmt(pay.time)+(pay.record?', your best time':'');$('rStars').innerHTML='★'.repeat(pay.st)+`<span class="off">${'★'.repeat(3-pay.st)}</span>`;
   $('rPay').innerHTML=pay.rows.map(r=>`<tr><td>${r[0]}</td><td>${num(r[1])}</td></tr>`).join('')+`<tr><td>Coins</td><td>+${num(pay.total)}</td></tr>`;
   $('rList').innerHTML=rows();if(race.duel)return duelResult();
-  const n=nextEvent();$('nextBtn').firstChild.textContent=n?'Next race':'Race again'}
+  const n=nextEvent();$('nextBtn').firstChild.textContent=n?'Next race':'Race again';document.querySelector('#result [data-a=retry]').hidden=!n}
 function nextEvent(){const i=save.track;if(pay&&pay.st>0){if(i+1<TRACKS.length&&open(i+1)&&!(save.stars[TRACKS[i+1].id+save.tier]))return[i+1,tierOpen(i+1,save.tier)?save.tier:0];for(let k=0;k<3;k++)for(let j=0;j<TRACKS.length;j++)if(open(j)&&tierOpen(j,k)&&!save.stars[TRACKS[j].id+k])return[j,k]}return null}
 function settings(){const seg=(n,k,o)=>`<span>${n}</span><span class="seg">${o.map(([v,t])=>`<button data-set="${k}" data-v="${v}" aria-pressed="${String(save[k])===String(v)}">${t}</button>`).join('')}</span>`;$('sets').innerHTML=seg('Sound','sound',[[true,'On'],[false,'Off']])+seg('Music','music',[[true,'On'],[false,'Off']])+seg('Graphics','quality',[['auto','Auto'],['low','Low'],['medium','Medium'],['high','High']]);$('settings').hidden=false}
 async function viewCar(id){view=id;garage();await setHero(id);park()}

@@ -4,6 +4,8 @@ export const DT=1/120;
 /** both friends get the same car strength, whatever they picked in the garage */
 export const DUEL=[{top:78,acc:15,grip:25,nitro:3.2},{top:84,acc:19.8,grip:25.2,nitro:3.4},{top:95,acc:21.8,grip:30,nitro:4.8}];
 const LEN=4.6,WID=2.02;
+/** after the finish the cars line up in two rows: the winner stops PARK metres behind the line, everybody else ROW metres further back */
+export const PARK=300,ROW=12;
 /** the five rivals for Rookie, Pro, Legend */
 export const FIELD=[{top:76.5,acc:14.6,grip:24.6,nitro:3,skill:.9},{top:84,acc:17,grip:26.6,nitro:3.2,skill:.92},{top:93,acc:20,grip:29,nitro:3.6,skill:.95}];
 /** feel of the guard rail and of the chasing field, tuned with tools/muvozanat.mjs */
@@ -62,6 +64,18 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
     c.a+=c.lat*dt;c.psi=c.v>3?Math.atan2(c.lat,c.v):0;c.st=clamp(f.k*90+c.psi*3,-1,1);c.slip=lerp(c.slip,clamp(f.k*c.v*c.v/S.grip,-1,1)*.06,dt*4);
     c.prog+=c.v*Math.cos(c.psi)/(1-clamp(c.a*f.k,-.4,.4))*dt;
   }
+  /** after the finish: slow down and line up in the order of arrival, so that all cars stand together in the result view */
+  const id=c=>{const i=cars.indexOf(c);return duel==='guest'&&i<2?1-i:i};
+  function park(c,dt){
+    let place=0;for(const o of cars)if(o!==c&&o.fin&&(o.fin<c.fin||o.fin===c.fin&&id(o)<id(c)))place++;
+    if(!c.home){c.home=true;c.lat=c.v*Math.sin(c.psi)}
+    const f=T.at(c.s),left=T.total+PARK-place*ROW-c.prog,cap=Math.sqrt(Math.max(0,left)*26),v=c.v;
+    c.v=v>cap?Math.max(cap,v-34*dt):v>42?v-8*dt:Math.min(cap,v+9*dt,Math.max(v,42));if(left<.05&&c.v<1)c.v=0;
+    c.thr=c.v>v?.5:0;c.brake=c.v<v-10*dt;c.boost=c.drift=false;c.driftT=0;
+    const lat=clamp(((place%2?3.4:-3.4)-c.a)*.9,-1,1)*Math.min(4.5,c.v*.12);c.lat=clamp(lerp(c.lat,lat,1-Math.exp(-dt*3)),-c.v*.2,c.v*.2);
+    c.a+=c.lat*dt;if(c.v>.5)c.psi=Math.atan2(c.lat,c.v);c.st=clamp(f.k*90+c.psi*3,-1,1);c.slip=lerp(c.slip,0,1-Math.exp(-dt*5));
+    c.prog+=Math.min(c.v*Math.cos(c.psi)/(1-clamp(c.a*f.k,-.4,.4))*dt,Math.max(0,left)||c.v*dt);
+  }
   /** a car driven on the other computer: run it on from its last report and close the error softly */
   function follow(c,dt){const m=c.net;if(!m)return;
     const late=race.t-m.t,age=clamp(late,0,1),near=Math.min(age,.25);if(late>1)m.v=Math.max(0,m.v-22*dt);
@@ -90,13 +104,11 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
   race.step=(input,dt=DT)=>{
     race.t+=dt;if(race.t<0)return;
     for(const c of cars){
-      if(c===player){if(c.fin){const left=T.closed?1e9:T.len-T.start-c.prog-45,stop=c.v*c.v/36>left;drive(c,{steer:clamp(-c.a*.1-c.psi*2,-1,1),gas:c.v<24&&!stop?1:0,brake:c.v>45||stop?1:0},dt)}else drive(c,input,dt)}
-      else if(c.remote)follow(c,dt);
-      else if(c.fin){c.v=Math.max(c.fin&&T.closed?22:0,c.v-dt*13);c.prog+=c.v*dt}else pilot(c,dt);
+      if(c.remote)follow(c,dt);else if(c.fin)park(c,dt);else if(c===player)drive(c,input,dt);else pilot(c,dt);
       if(!c.remote)rail(c,dt);c.hit=Math.max(0,c.hit-dt*2.6);c.bump=Math.max(0,c.bump-dt*3);
     }
     contact();
-    player.draft=false;for(const o of cars)if(o!==player){const d=o.prog-player.prog;if(d>5&&d<26&&Math.abs(o.a-player.a)<1.7&&player.v>30)player.draft=true;
+    player.draft=false;if(!player.fin)for(const o of cars)if(o!==player){const d=o.prog-player.prog;if(d>5&&d<26&&Math.abs(o.a-player.a)<1.7&&player.v>30)player.draft=true;
       const was=o.gap;o.gap=d;if(was>0&&d<=0&&Math.abs(o.a-player.a)<2.9&&player.v>o.v+2&&player.v>35){race.near++;player.nitro=Math.min(1,player.nitro+.07);emit('pass',player,1)}}
     for(const c of cars){c.s=T.wrap(T.start+c.prog);if(!c.fin&&!c.remote&&c.prog>=T.total){c.fin=race.t;if(c===player)race.events.push({type:'finish'})}}
     const order=[...cars].sort((x,y)=>(x.fin||1e9)-(y.fin||1e9)||y.prog-x.prog);order.forEach((c,i)=>c.rank=i+1);race.order=order;race.over=!!player.fin;

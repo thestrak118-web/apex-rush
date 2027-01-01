@@ -5,11 +5,12 @@
 //  - a player who drops has GRACE ms to come back with the secret key of the seat.
 import crypto from 'node:crypto';import {redis} from './redis.mjs';
 const ABC='BCDFGHJKMNPQRTVWXZ346789',MAX_TEXT=2000,LIFE=1800,env=process.env,GRACE=+(env.GRACE||12000),[LAG,JIT]=(env.LAG||'0,0').split(',').map(Number);
-const MAX_ROOMS=400,MAX_IP=12,ME=crypto.randomBytes(6).toString('hex');
+const MAX_ROOMS=400,MAX_IP=40,ME=crypto.randomBytes(6).toString('hex');
 function memory(){const m=new Map(),live=k=>{const e=m.get(k);if(e&&e.until<Date.now()){m.delete(k);return}return e};
   return{shared:false,async claim(k,v){if(live(k)||m.size>MAX_ROOMS*2)return false;m.set(k,{v,until:Date.now()+LIFE*1e3});return true},async get(k){return live(k)?.v??null},async put(k,v){m.set(k,{v,until:Date.now()+LIFE*1e3})},async del(...k){k.forEach(x=>m.delete(x))},async post(){},rooms:()=>[...m.keys()].filter(k=>k.endsWith(':h')&&live(k)).length}}
 function remote(url,got){const q=redis(url);redis(url,{hello:[['SUBSCRIBE','apex:i:'+ME]],push:got});const K=k=>'apex:'+k;
   return{shared:true,async claim(k,v){return await q('SET',K(k),v,'EX',LIFE,'NX')==='OK'},get:k=>q('GET',K(k)),put:(k,v)=>q('SET',K(k),v,'EX',LIFE),del:(...k)=>q('DEL',...k.map(K)),post:(to,s)=>q('PUBLISH','apex:i:'+to,s),rooms:()=>-1}}
+// With a memory store on Vercel every copy knows only its own rooms, so "not here" does not mean "nowhere": the page then asks other copies.
 export function attach(server,{proxy=false}={}){
   const conns=new Map(),perIp=new Map();let store=null,num=0;
   // the first connection opens the store, so an idle copy holds nothing open
@@ -17,17 +18,20 @@ export function attach(server,{proxy=false}={}){
   /** something for connection "copy.number": m = message, a = friend moved to another connection, j = friend joined, x = friend left */
   const post=(at,kind,text='')=>{if(!at)return;const[copy,id]=at.split('.');if(copy===ME)hand(id,kind,text);else S().post(copy,id+'\n'+kind+'\n'+text).catch(()=>{})};
   function hand(id,kind,text){const c=conns.get(id);if(!c)return;if(kind==='m')c.text(text);else if(kind==='a')c.pal=text;else if(kind==='j'){c.pal=text;c.text('!peer')}else if(kind==='x'){c.pal='';c.text('!left');if(c.seat?.side==='g')c.seat=null}}
+  const none=()=>'!no none'+(S().shared||!env.VERCEL?' sure':'');
   const sit=(c,code,side,key)=>{c.seat={code,side,key};c.at=ME+'.'+c.id;return key+'|'+c.at},part=v=>{const i=v?v.indexOf('|'):-1;return i<0?[null,'']:[v.slice(0,i),v.slice(i+1)]};
   async function command(c,s){const[k,x='',y='']=s.slice(1).split(' '),code=x.toUpperCase(),st=S();
     if(k==='bye')return leave(c);if(c.seat||c.busy)return;c.busy=true;
     try{
-      if(k==='new'){const key=crypto.randomBytes(9).toString('hex');for(let i=0;i<6;i++){let n='';for(let j=0;j<5;j++)n+=ABC[crypto.randomInt(ABC.length)];const v=sit(c,n,'h',key);if(await st.claim(n+':h',v))return c.text(`!room ${n} ${key}`);c.seat=null}c.text('!no busy')}
-      else if(k==='join'&&/^[A-Z0-9]{5}$/.test(code)){const h=await st.get(code+':h');if(!h){c.text('!no none');if(++c.miss>4)c.end();return}
+      if(k==='find'){if(/^[A-Z0-9]{5}$/.test(code)&&await st.get(code+':h'))return c.text('!here');c.text(none());if(++c.miss>4)c.end()}
+      // a host who waits alone may ask for the old code again, so that the link already sent stays good
+      else if(k==='new'){const key=crypto.randomBytes(9).toString('hex');for(let i=0;i<7;i++){let n=i===0&&/^[A-Z0-9]{5}$/.test(code)?code:'';if(!n)for(let j=0;j<5;j++)n+=ABC[crypto.randomInt(ABC.length)];const v=sit(c,n,'h',key);if(await st.claim(n+':h',v))return c.text(`!room ${n} ${key}`);c.seat=null}c.text('!no busy')}
+      else if(k==='join'&&/^[A-Z0-9]{5}$/.test(code)){const h=await st.get(code+':h');if(!h){c.text(none());if(++c.miss>4)c.end();return}
         const key=crypto.randomBytes(9).toString('hex'),v=sit(c,code,'g',key);if(!await st.claim(code+':g',v)){c.seat=null;return c.text('!no full')}c.pal=part(h)[1];c.text(`!joined ${code} ${key}`);post(c.pal,'j',c.at)}
       else if(k==='back'){const[,code,side,key]=/^!back ([A-Z0-9]{5}) ([hg]) ([0-9a-f]{18})$/.exec(s)||[],old=code&&part(await st.get(code+':'+side));if(!old||old[0]!==key){c.text('!no gone');if(++c.miss>4)c.end();return}
         // Write the new place first, then read the friend's: if both move at once, at least one of them finds the other.
         await st.put(code+':'+side,sit(c,code,side,key));c.pal=part(await st.get(code+':'+(side==='h'?'g':'h')))[1];c.text('!again '+(c.pal?1:0));post(c.pal,'a',c.at)}
-      else if(k==='join')c.text('!no none');
+      else if(k==='join')c.text(none());
     }catch(e){console.error('rooms:',e.message);c.seat=null;c.text('!no busy')}finally{c.busy=false}}
   /** free the seat, unless the player already sits on a newer connection */
   async function leave(c){const t=c.seat;if(!t)return;c.seat=null;const st=S(),k=t.code+':'+t.side;try{if(part(await st.get(k))[1]!==c.at)return;const pal=part(await st.get(t.code+':'+(t.side==='h'?'g':'h')))[1];await st.del(k,...(t.side==='h'?[t.code+':g']:[]));post(pal,'x')}catch{}}

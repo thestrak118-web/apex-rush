@@ -5,7 +5,7 @@
   "buildCommand": "node server/vercel.mjs",
   "outputDirectory": "public",
   "fluid": true,
-  "regions": ["fra1"],
+  "regions": ["hkg1"],
   "functions": { "api/ws.js": { "maxDuration": 300 } },
   "headers": [
     { "source": "/a/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }

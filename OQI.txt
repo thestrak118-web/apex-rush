@@ -5,9 +5,9 @@ CrazyGames’ga yuklanadigan nusxa: public/ papkasi (6,9 MB, 25 ta fayl).
 
 Vercel (GitHub: thestrak118-web/apex-rush, yopiq repo):
   1. vercel.com → Add New → Project → apex-rush → Import → Deploy. Sozlamaga tegilmaydi, hammasi vercel.json da.
-  2. Race a friend ishonchli ishlashi uchun: loyihada Storage → Upstash for Redis (Frankfurt) → loyihaga ulash → Redeploy.
-  3. Tekshirish: https://MANZIL/api/ws  →  "shared":true bo‘lishi kerak.
-  Redis ulanmasa, yakka o‘yin ishlaydi, sherik esa ba’zida xonani topolmay qolishi mumkin.
+  2. Do‘stga beriladigan manzil: https://apex-rush-rust.vercel.app (yoki o‘yindagi Copy link). Nomida asosit yoki git-main bor manzillar begonadan Vercel kirishini so‘raydi.
+  3. Redis shart emas: o‘yin do‘stning xonasini serverning hamma nusxasidan o‘zi qidirib topadi.
+     Juda ko‘p odam bir vaqtda o‘ynasa: loyihada Storage → Upstash for Redis → loyihaga ulash → Redeploy.
 
 Sherik bilan o‘ynash boshqa joylarda:
   Bir xil Wi-Fi:  ./wifi.sh   (havolani ko‘rsatadi, sherik shu havolani ochadi)
