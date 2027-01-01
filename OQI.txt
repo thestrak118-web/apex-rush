@@ -3,17 +3,23 @@ Apex Rush: 3D poyga o‘yini (CrazyGames uchun)
 Ochish: "Apex Rush.html" ni ikki marta bosing (bitta fayl, 9,3 MB).
 CrazyGames’ga yuklanadigan nusxa: public/ papkasi (6,9 MB, 25 ta fayl).
 
-Sherik bilan o‘ynash (Race a friend): server kerak, shuning uchun bitta faylli nusxada tugma ko‘rinmaydi.
+Vercel (GitHub: thestrak118-web/apex-rush, yopiq repo):
+  1. vercel.com → Add New → Project → apex-rush → Import → Deploy. Sozlamaga tegilmaydi, hammasi vercel.json da.
+  2. Race a friend ishonchli ishlashi uchun: loyihada Storage → Upstash for Redis (Frankfurt) → loyihaga ulash → Redeploy.
+  3. Tekshirish: https://MANZIL/api/ws  →  "shared":true bo‘lishi kerak.
+  Redis ulanmasa, yakka o‘yin ishlaydi, sherik esa ba’zida xonani topolmay qolishi mumkin.
+
+Sherik bilan o‘ynash boshqa joylarda:
   Bir xil Wi-Fi:  ./wifi.sh   (havolani ko‘rsatadi, sherik shu havolani ochadi)
-  Internet:       server/server.mjs serverga qo‘yiladi (HOST, PORT, PROXY=1), ulanish manzili .../ws
-  CrazyGames nusxasiga server manzilini berish:  APEX_SERVER=wss://manzil/ws node build.mjs
+  CrazyGames nusxasiga server manzilini berish:  APEX_SERVER=wss://MANZIL/api/ws node build.mjs
+  Bitta faylli nusxada server yo‘q, shuning uchun tugma ko‘rinmaydi.
 
 asl/      sizdan kelgan asl fayl, o‘zgartirilmaydi
 src/      o‘yin kodi: track.js trassalar, sim.js fizika va raqiblar, env.js + world.js manzaralar,
           cars.js mashinalar va narxlar, main.js o‘yin oqimi, style.css ko‘rinish
 model/    beshta mashina (apex, pipkin, bulwark, tideline, nyx)
 assets/   yer teksturalari va shriftlar
-server/   poyga serveri (faqat Node, qo‘shimcha paketsiz), src/net.js unga ulanadi
+server/   poyga serveri (faqat Node, qo‘shimcha paketsiz), src/net.js unga ulanadi; api/ws.js shu serverning Vercel nusxasi
 tools/    mashina yasash va sinov dasturlari
 eski/     birinchi bosqichdan qolgan fayllar, o‘yinga kerak emas
 
@@ -29,5 +35,5 @@ Sinovlar (PY = ~/qa/qa-darslik/hrm-qa/venv/bin/python; public va single’dan bo
   PY tools/yakuniy.py PAPKA public       tayyor nusxada to‘liq poyga (single, firefox, portrait ham bor)
   node tools/sinov-aloqa.mjs             ikki kompyuter, kechikish bilan (hisobda)
   node tools/sinov-server.mjs            server: xonalar, buzuq xabarlar
-  PY tools/dost.py PAPKA 0 0 full 8193   ikki brauzerda to‘liq poyga (hostleaves, guestleaves ham bor)
+  PY tools/dost.py PAPKA 0 0 full 8193   ikki brauzerda to‘liq poyga (hostleaves, guestleaves ham bor; oldiga IKKI=1 qo‘yilsa, ikki server nusxasi va uzilishlar bilan)
   PY tools/yashirin.py                   poyga paytida boshqa oynaga o‘tish

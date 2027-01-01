@@ -86,7 +86,7 @@ listen({
   room(){note='';if(state==='lobby')lobby()},ping(){if(state==='lobby')$('lPing').textContent=pingText()},
   peer(){note='';if(net.host)send({k:'pick',...pick});sfx.buy();if(state==='lobby')lobby()},
   left(){friendGone('Your friend left');note='Your friend left';if(state==='lobby')lobby();if(state==='result')duelResult()},
-  fail(x){friendGone('Connection lost');note={none:'No race with this code. Check it with your friend',full:'This race already has two players',busy:'The race server is full. Try again in a few minutes',version:'You and your friend have different versions. Both reload the page',lost:'The connection was lost. Create the race again'}[x]||'Could not reach the race server. Check your connection and try again';if(state==='lobby')lobby();if(state==='result')duelResult()},
+  fail(x){friendGone('Connection lost');note={none:'No race with this code. Check it with your friend',full:'This race already has two players',busy:'The race server is full. Try again in a few minutes',version:'You and your friend have different versions. Both reload the page',lost:'The connection was lost. Create the race again',idle:'Nobody joined for 20 minutes, so the race was closed'}[x]||'Could not reach the race server. Check your connection and try again';if(state==='lobby')lobby();if(state==='result')duelResult()},
   msg(m){
     if(m.k==='s'){if(!race?.duel||race.alone||m.r!==race.round||!Array.isArray(m.c))return;race.report(race.cars[1],m.t,m.c[0]);if(race.duel==='guest')for(let i=1;i<5;i++)if(m.c[i])race.report(race.cars[i+1],m.t,m.c[i])}
     else if(m.k==='fin'&&m.r===net.round){net.free=true;const f=race?.duel&&race.round===m.r&&race.cars[1];if(f&&!f.fin&&m.t>0&&m.t<9999)f.fin=+m.t;if(state==='result')duelResult()}
