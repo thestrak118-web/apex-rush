@@ -1,0 +1,14 @@
+{
+  "name": "apex-rush",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tools/sinov-sim.mjs && node tools/sinov-aloqa.mjs && node tools/sinov-server.mjs",
+    "friends": "node server/server.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "three": "0.180.0"
+  }
+}

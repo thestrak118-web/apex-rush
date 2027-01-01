@@ -1,0 +1,9 @@
+node_modules/
+.gen/
+# built single file, made again by: node build.mjs
+/Apex Rush.html
+# first version with somebody else's car model, and leftovers: stay on this computer only
+asl/
+eski/
+.vercel
+__pycache__/

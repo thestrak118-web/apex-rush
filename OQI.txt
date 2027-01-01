@@ -1,0 +1,33 @@
+Apex Rush: 3D poyga o‘yini (CrazyGames uchun)
+
+Ochish: "Apex Rush.html" ni ikki marta bosing (bitta fayl, 9,3 MB).
+CrazyGames’ga yuklanadigan nusxa: public/ papkasi (6,9 MB, 25 ta fayl).
+
+Sherik bilan o‘ynash (Race a friend): server kerak, shuning uchun bitta faylli nusxada tugma ko‘rinmaydi.
+  Bir xil Wi-Fi:  ./wifi.sh   (havolani ko‘rsatadi, sherik shu havolani ochadi)
+  Internet:       server/server.mjs serverga qo‘yiladi (HOST, PORT, PROXY=1), ulanish manzili .../ws
+  CrazyGames nusxasiga server manzilini berish:  APEX_SERVER=wss://manzil/ws node build.mjs
+
+asl/      sizdan kelgan asl fayl, o‘zgartirilmaydi
+src/      o‘yin kodi: track.js trassalar, sim.js fizika va raqiblar, env.js + world.js manzaralar,
+          cars.js mashinalar va narxlar, main.js o‘yin oqimi, style.css ko‘rinish
+model/    beshta mashina (apex, pipkin, bulwark, tideline, nyx)
+assets/   yer teksturalari va shriftlar
+server/   poyga serveri (faqat Node, qo‘shimcha paketsiz), src/net.js unga ulanadi
+tools/    mashina yasash va sinov dasturlari
+eski/     birinchi bosqichdan qolgan fayllar, o‘yinga kerak emas
+
+Qayta yig‘ish:        node build.mjs
+Sinov nusxasi:        node build.mjs --test      (.gen/test.html)
+Mashinani qayta yasash: blender -b -P tools/mashina.py -- model <nomi> AO
+
+Sinovlar (PY = ~/qa/qa-darslik/hrm-qa/venv/bin/python; public va single’dan boshqasi sinov nusxasini ishlatadi):
+  node tools/sinov-sim.mjs               trassa shakli va to‘siq
+  node tools/muvozanat.mjs               qiyinlik: besh xil o‘yinchi bilan poygalar
+  PY tools/qora.py 0 1 2 3 4 5           buzilgan kadrlarni qidiradi
+  PY tools/ravon.py 0:auto               kadr tezligi
+  PY tools/yakuniy.py PAPKA public       tayyor nusxada to‘liq poyga (single, firefox, portrait ham bor)
+  node tools/sinov-aloqa.mjs             ikki kompyuter, kechikish bilan (hisobda)
+  node tools/sinov-server.mjs            server: xonalar, buzuq xabarlar
+  PY tools/dost.py PAPKA 0 0 full 8193   ikki brauzerda to‘liq poyga (hostleaves, guestleaves ham bor)
+  PY tools/yashirin.py                   poyga paytida boshqa oynaga o‘tish

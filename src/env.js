@@ -1,0 +1,20 @@
+// Look of each place: sky, light, ground, relief and props.
+export const ENVS={
+ desert:{sky:{top:0x2b6cb8,mid:0x8fbfe4,hor:0xf0d8b8,low:0xb58c62,sun:[-.55,.42,-.72],sunCol:0xfff0d0,sunSize:1,cloud:.42,cloudCol:0xffffff,cloudDark:0xa9b4c4,ridge:[.085,0xa87a5c],stars:0},
+  fog:[0xe3cdb0,.00125],sun:[0xffe2b8,3.5],hemi:[0xcfe3ff,0xa9744a,.75],envI:.75,exp:1.02,soil:[0xe0b98c,.9],rock:[0xffc9a0,1.05],steep:[.16,.34],road:[0xc2c0bd,.84],
+  wall:38,wallW:16,bias:.25,drop:26,hills:34,strata:7.5,line:0xffbe2a,props:{cactus:5,rock:7,bush:16}},
+ forest:{sky:{top:0x3b82c9,mid:0xa9d2ec,hor:0xeaf1e6,low:0x6f8a62,sun:[.5,.55,-.66],sunCol:0xfffae6,sunSize:1,cloud:.52,cloudCol:0xffffff,cloudDark:0xa3b6c6,ridge:[.07,0x6d8f86],stars:0},
+  fog:[0xcfe0df,.00155],sun:[0xfff1d2,3.3],hemi:[0xd4e9ff,0x59703c,.8],envI:.7,exp:1,soil:[0x86a24c,.5],rock:[0xb9b3a6,.45],steep:[.24,.42],road:[0xb5b7b9,.86],
+  wall:10,wallW:34,bias:.1,drop:10,hills:52,line:0xffffff,props:{pine:30,leaf:12,rock:3,tuft:60},kerb:1},
+ coast:{sky:{top:0x2f62ad,mid:0x9db4cf,hor:0xffcf94,low:0x5f7f8c,sun:[.80,.2,-.58],sunCol:0xffd08a,sunSize:1.7,cloud:.46,cloudCol:0xffe3c4,cloudDark:0xa98a9c,ridge:[.03,0xa56f6a],stars:0},
+  fog:[0xe6c3a2,.00085],sun:[0xffc98e,3.5],hemi:[0xc4d6f0,0x7d6f55,.95],envI:.8,exp:1.04,soil:[0xa9a268,.55],rock:[0xd8c3a6,.5],steep:[.2,.38],road:[0xbab4b0,.8],
+  wall:26,wallW:20,bias:.45,drop:0,hills:40,sea:1,line:0xffffff,props:{palm:7,rock:5,bush:12,tuft:26,lamp:1}},
+ city:{sky:{top:0x050914,mid:0x101a38,hor:0x3b2a5c,low:0x0a0d18,sun:[-.4,.5,-.75],sunCol:0xa9c4ff,sunSize:.9,cloud:.35,cloudCol:0x4a4672,cloudDark:0x12142a,ridge:[0,0],stars:.8,skyline:1},
+  fog:[0x231f42,.0019],sun:[0x9db2ff,.9],hemi:[0x7480cc,0x3a2c48,1.5],envI:1.5,exp:1.3,soil:[0x3a3d46,.1],rock:[0x555a66,.1],steep:[.9,.99],road:[0x8d93a3,.34],
+  wall:0,wallW:10,bias:0,drop:0,hills:0,flat:1,night:1,wet:.75,line:0xffffff,props:{building:1,lamp:1,box:1},kerb:1,concrete:1},
+ snow:{sky:{top:0x4f7fb8,mid:0xb4cfe6,hor:0xf3ece9,low:0xcfd9e4,sun:[-.62,.30,-.72],sunCol:0xfff0dc,sunSize:1.3,cloud:.55,cloudCol:0xffffff,cloudDark:0x9fb2c8,ridge:[.11,0xa9bed4],stars:0},
+  fog:[0xdde8f2,.0018],sun:[0xffe9cf,3.0],hemi:[0xd6e6ff,0xa9b9cc,1.0],envI:.7,exp:.95,soil:[0xf4f8ff,.05],rock:[0xa9b0bb,.25],steep:[.3,.44],road:[0xc3cad3,.66],snow:1,
+  wall:26,wallW:24,bias:.1,drop:36,hills:80,line:0xffbe2a,props:{pineS:22,rock:4},fall:'snow'},
+ storm:{sky:{top:0x141a24,mid:0x2c3644,hor:0x56616b,low:0x1c2126,sun:[.35,.5,-.8],sunCol:0x8fa4bd,sunSize:.2,cloud:.95,cloudCol:0x5d6b7a,cloudDark:0x171d26,ridge:[.1,0x2b343d],stars:0},
+  fog:[0x4b5762,.0025],sun:[0xb4c6dc,1.3],hemi:[0x93a9c2,0x44463c,1.5],envI:1.2,exp:1.22,soil:[0x66704c,.4],rock:[0x8d8f92,.3],steep:[.2,.38],road:[0x8b9097,.3],
+  wall:34,wallW:16,bias:.15,drop:44,hills:60,night:.6,wet:.9,line:0xffffff,props:{pine:14,rock:6,tuft:30,lamp:.34},fall:'rain',kerb:1}};
