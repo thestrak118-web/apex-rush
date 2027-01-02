@@ -3,7 +3,7 @@ import {RAIL,clamp,lerp,rng} from './track.js';
 export const DT=1/120;
 /** both friends get the same car strength, whatever they picked in the garage */
 export const DUEL=[{top:78,acc:15,grip:25,nitro:3.2},{top:84,acc:19.8,grip:25.2,nitro:3.4},{top:95,acc:21.8,grip:30,nitro:4.8}];
-const LEN=4.6,WID=2.02,STOP={steer:0,gas:0,brake:1};
+const LEN=4.6,WID=2.02,STOP={steer:0,gas:0,brake:1},REFILL=.5;
 /** after the finish the cars line up in two rows: the winner stops PARK metres behind the line, everybody else ROW metres further back */
 export const PARK=300,ROW=12;
 /** nobody drives alone for ever: some time after all the others are home the race ends, 30 s on a short road and up to 48 s on a long one. The same when it takes longer than at SLOW metres a second. */
@@ -37,7 +37,9 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
   function drive(c,i,dt){ // player physics
     const S=c.spec,f=T.at(c.s),dr=i.drift&&Math.abs(c.st)>.25&&c.v>17;
     c.thr=i.gas;c.brake=i.brake>0;c.st+=clamp(i.steer-c.st,-dt*(i.steer?5.5:8),dt*(i.steer?5.5:8));
-    c.boost=!!(i.nitro&&c.nitro>.01&&c.v>4&&!i.brake);
+    // An empty nitro with the key still down waits for a new press or a proper refill; otherwise every drop would light it for a moment and the car would flutter.
+    if(!i.nitro||c.nitro>REFILL)c.dry=false;else if(c.nitro<=.01)c.dry=true;
+    c.boost=!!(i.nitro&&!c.dry&&c.nitro>.01&&c.v>4&&!i.brake);
     if(dr){if(!c.drift)c.driftSide=Math.sign(c.st);c.driftT+=dt}else if(c.drift){if(c.driftT>.8){c.nitro=Math.min(1,c.nitro+.06);emit('driftEnd',c,c.driftT)}c.driftT=0}
     c.drift=dr;
     c.nitro=clamp(c.nitro+dt*(c.boost?-1/S.nitro:dr?.13:c.draft?.06:.022),0,1);
