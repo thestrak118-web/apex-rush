@@ -3,7 +3,7 @@ import {TRACKS,makeTrack,clamp,lerp,rng} from './track.js';
 import {makeCar,makeRace,clockOf,DT,FIELD,DUEL} from './sim.js';
 import {net,connect,leave,send,listen,canNet,invite,hostNow,quiet} from './net.js';
 import {buildWorld,canvasTex} from './world.js';
-import {CARS,PAINTS,UPG,upCost,specOf,prizeOf,bonusMax,driftCoins,makeModel,disposeModel,pose,loadCar,anyCar,gotCar,lately} from './cars.js';
+import {CARS,PAINTS,UPG,upCost,specOf,prizeOf,bonusMax,driftCoins,friendPays,roadOpen,levelOpen,makeModel,disposeModel,pose,loadCar,anyCar,gotCar,lately} from './cars.js';
 import {picture,soon} from './load.js';
 import {makeParticles,makeSkids,makeWeather,makePost} from './fx.js';
 import {unlock,setSound,hush,suspend,engine,sfx} from './audio.js';
@@ -78,7 +78,7 @@ async function startRace(){
     const R=rng(Date.now()),pick=CARS.map(c=>c.id).sort(()=>R()-.5),mine=paintOf(car.id),colors=PAINTS.filter((p,i)=>i!==mine).map(p=>p[1]).sort(()=>R()-.5),names=[...NAMES].sort(()=>R()-.5);
     const base=FIELD[tier],rivals=[0,1,2,3,4].map(i=>makeCar({...base},{name:names[i],id:pick[i%pick.length]}));
     models=await rivalModels(rivals.map((c,i)=>[c,colors[i]]));models.forEach(m=>{scene.add(m);m.position.copy(hero.position)});warm();
-    const p=makeCar(specOf(car,ups(car.id)),{name:'You',id:car.id});race=makeRace(T,p,rivals,{skill:base.skill,seed:Date.now()&65535});race.tier=tier;race.driftPay=0;
+    const p=makeCar(specOf(car,ups(car.id)),{name:'You',id:car.id});race=makeRace(T,p,rivals,{skill:base.skill,seed:Date.now()&65535});race.tier=tier;race.pays=[tier,save.track];race.driftPay=0;
     grid();last=performance.now();show('race');
   }catch(e){console.error(e);clearRace();park();show('home');notice('The race could not be opened. Check your connection and try again.')}
   finally{clearTimeout(late);building=false;if(!$('load').classList.contains('stop'))signOff()}
@@ -103,7 +103,7 @@ async function startDuel(m){
     await openTrack(m.track);await setHero();clearRace();const base=FIELD[m.tier],fc=CARS[net.peer?.car]||CARS[0],fp=PAINTS[net.peer?.paint]||PAINTS[1];
     const fr=makeCar({...DUEL[m.tier]},{name:'Friend',id:fc.id}),bots=m.bots.map(b=>makeCar({...base},{name:NAMES[b[2]],id:CARS[b[0]].id})),p=makeCar({...DUEL[m.tier]},{name:'You',id:save.car});
     models=await rivalModels([[fr,fp[1]],...m.bots.map((b,i)=>[bots[i],PAINTS[b[1]][1]])]);models.forEach(x=>{scene.add(x);x.position.copy(hero.position)});warm();
-    race=makeRace(T,p,[fr,...bots],{skill:base.skill,seed:m.seed,duel:net.host?'host':'guest'});Object.assign(race,{tier:m.tier,track:m.track,driftPay:0,round:m.r});grid();bar(.9,'Waiting for your friend');
+    race=makeRace(T,p,[fr,...bots],{skill:base.skill,seed:m.seed,duel:net.host?'host':'guest'});Object.assign(race,{tier:m.tier,pays:friendPays(save.stars,m.tier,m.track),driftPay:0,round:m.r});grid();bar(.9,'Waiting for your friend');
     if(net.host){mine.ready++;ready()}else send({k:'ready',r:m.r});
     const t0=performance.now();while(mine.go===null&&net.peer&&performance.now()-t0<45e3)await nap();
     if(mine.go===null)throw new Error(net.peer?'Your friend could not open the race':'Your friend left');
@@ -142,9 +142,9 @@ function onEvent(e){const p=race.player;if(e.type==='dnf'){endT=.01;if(race.duel
   else if(e.type==='pass'){sfx.pass();earn('Overtake',25)}
   else if(e.type==='driftEnd'){const v=driftCoins(e.x);if(v)sfx.drift();earn('Drift',v)}
   else if(e.type==='finish')finish(p)}
-const prize=rank=>prizeOf(rank,race.tier,race.track??save.track);
+const prize=rank=>prizeOf(rank,...race.pays);
 /** coins on the way, up to the limit of this race */
-function earn(name,v){if(v<5)return;const room=bonusMax(race.tier,race.track??save.track)-race.driftPay;if(room<=0){if(!race.full)toast('Bonus is full');race.full=true;return}v=Math.min(v,room);race.driftPay+=v;toast(name+' +'+v)}
+function earn(name,v){if(v<5)return;const room=bonusMax(...race.pays)-race.driftPay;if(room<=0){if(!race.full)toast('Bonus is full');race.full=true;return}v=Math.min(v,room);race.driftPay+=v;toast(name+' +'+v)}
 function finish(p){
   pull();const d=T.def,rank=p.rank,st=Math.max(0,4-rank),k=d.id+race.tier,old=save.stars[k]||0,best=save.best[k],time=p.fin;
   const place=prize(rank),fresh=Math.max(0,st-old)*200*(1+race.tier);
@@ -231,7 +231,7 @@ addEventListener('keyup',e=>{if(PRESS.includes(e.code)&&e.target.tagName!=='INPU
 function show(s){if(s!==state){if(state!=='load')hold(s==='result'?700:300,s==='result');fresh.clear()}state=s;for(const k of SCR)$(k).hidden=k!==({paused:'pause'}[s]||s);$('hud').hidden=s!=='race'&&s!=='paused';$('touch').hidden=s!=='race'||!document.body.classList.contains('hasTouch');if(s!=='race')hush();if(s==='home')home();if(s==='garage')garage();if(s==='lobby')lobby();if(s==='paused'){const o=race?.duel&&!race.alone;$('pTitle').textContent=o?'Race menu':'Paused';$('pNote').textContent=o?'The race goes on while this is open.':''}if(s!=='race')$('tags').querySelectorAll('span').forEach(e=>e.hidden=true);
   const f={home:'raceBtn',result:'nextBtn'}[s];if(f&&!coarse)$(f).focus({preventScroll:true})}
 const star=n=>'★'.repeat(n)+'☆'.repeat(3-n),route=T=>{const p=[];let a=1e9,b=-1e9,c=1e9,d=-1e9;for(let i=0;i<T.N;i+=8){a=Math.min(a,T.X[i]);b=Math.max(b,T.X[i]);c=Math.min(c,T.Z[i]);d=Math.max(d,T.Z[i])}const k=88/Math.max(b-a,d-c);for(let i=0;i<T.N;i+=8)p.push((50+(T.X[i]-(a+b)/2)*k).toFixed(1)+' '+(50+(T.Z[i]-(c+d)/2)*k).toFixed(1));return`<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M${p.join('L')}${T.closed?'Z':''}"/></svg>`},routes=tracks.map(route);
-const open=i=>stars()>=TRACKS[i].stars,tierOpen=(i,k)=>k===0||(save.stars[TRACKS[i].id+(k-1)]||0)>0;
+const open=i=>roadOpen(save.stars,i),tierOpen=(i,k)=>levelOpen(save.stars,i,k);
 function home(){
   const i=save.track,d=TRACKS[i],T=tracks[i];if(!tierOpen(i,save.tier))save.tier=0;$('starN').textContent=stars()+' / 54';$('coinN').textContent=num(save.coins);$('tName').textContent=d.name;
   const lock=!open(i);$('tInfo').textContent=lock?`Collect ${d.stars} stars to open this road`:d.laps?`${d.laps} laps, ${(T.total/1000).toFixed(1)} km`:`Sprint, ${(T.total/1000).toFixed(1)} km`;
@@ -254,7 +254,7 @@ function lobby(){
   document.body.classList.remove('net','guest');const on=!!net.code,pal=!!net.peer;$('lNote').textContent=note||(pal?(net.host?'Your friend is here. Pick a road and start.':'You are in. Your friend picks the road and starts.'):on?'Send the link or the code to your friend, then wait here.':'You and a friend, each on your own computer, with four rivals on the road.');
   $('lOff').hidden=on;$('lRoom').hidden=!on||pal;$('lCodeBig').textContent=net.code;$('lCopy').textContent=invite(net.code)?'Copy link':'Copy code';$('lPick').hidden=!pal;$('lPing').textContent=pal?pingText():'';
   $('lGo').hidden=!(pal&&net.host);$('lGo').disabled=!net.free;if(pal&&!net.free&&net.host)$('lNote').textContent='Your friend is still racing. You can start when they finish.';
-  if(pal){const off=net.host?'':'disabled';$('lTracks').innerHTML=TRACKS.map((d,k)=>`<button data-ltrack="${k}" aria-pressed="${k===pick.track}" ${off}><b>${d.name}</b><small>${d.laps?d.laps+' laps':'Sprint'}</small>${routes[k]}</button>`).join('');$('lTiers').innerHTML='<span>Rivals</span>'+TIERS.map((n,k)=>`<button data-ltier="${k}" aria-pressed="${k===pick.tier}" ${off}>${n}</button>`).join('')}
+  if(pal){const off=net.host?'':'disabled';$('lTracks').innerHTML=TRACKS.map((d,k)=>`<button data-ltrack="${k}" aria-pressed="${k===pick.track}" ${off}><b>${d.name}</b><small>${d.laps?d.laps+' laps':'Sprint'}</small>${routes[k]}</button>`).join('');$('lPay').textContent=num(prizeOf(1,...friendPays(save.stars,pick.tier,pick.track)));$('lTiers').innerHTML='<span>Rivals</span>'+TIERS.map((n,k)=>`<button data-ltier="${k}" aria-pressed="${k===pick.tier}" ${off}>${n}</button>`).join('')}
 }
 /** a time stands here only when the car has really crossed the line; the list is written again while the others come in */
 function rows(){return race.order.map((c,i)=>`<li class="${c===race.player?'me':race.duel&&c===race.cars[1]?'pal':''}"><span>${i+1}</span><span>${c.name}, ${CARS.find(x=>x.id===c.id).name}</span><span>${c.fin?fmt(c.fin):c.dnf?'not finished':'racing'}</span></li>`).join('')}

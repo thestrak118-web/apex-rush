@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node tools/sinov-sim.mjs && node tools/sinov-saqlanma.mjs && node tools/sinov-yuklash.mjs && node tools/sinov-tugash.mjs && node tools/sinov-nitro.mjs && node tools/sinov-tormoz.mjs && node tools/sinov-tanga.mjs && node tools/sinov-aloqa.mjs && node tools/sinov-uzilish.mjs && node tools/sinov-marra.mjs && node tools/sinov-xabar.mjs && node tools/sinov-server.mjs",
+    "test": "node tools/sinov-sim.mjs && node tools/sinov-saqlanma.mjs && node tools/sinov-yuklash.mjs && node tools/sinov-tugash.mjs && node tools/sinov-nitro.mjs && node tools/sinov-tormoz.mjs && node tools/sinov-tanga.mjs && node tools/sinov-mukofot.mjs && node tools/sinov-aloqa.mjs && node tools/sinov-uzilish.mjs && node tools/sinov-marra.mjs && node tools/sinov-xabar.mjs && node tools/sinov-server.mjs",
     "friends": "node server/server.mjs"
   },
   "devDependencies": {

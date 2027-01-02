@@ -1,5 +1,5 @@
 // The saved game. Every field is checked when it is read, because one wrong value used to stop the game at each visit.
-import {TRACKS} from './track.js';import {CARS,PAINTS,UPG} from './data.js';
+import {TRACKS} from './track.js';import {CARS,PAINTS,UPG,starSum} from './data.js';
 const KEY='apexRush2',SPARE=KEY+'-spare',VERSION=1,LEVELS=['low','medium','high'];
 const def=()=>({v:VERSION,coins:0,car:'apex',own:['apex'],paint:{},up:{},stars:{},best:{},track:0,tier:0,sound:true,music:true,quality:'auto',auto:'',seen:false});
 const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{},int=(v,a,b,d)=>Number.isFinite(v)?Math.min(b,Math.max(a,Math.floor(v))):d;
@@ -27,5 +27,5 @@ export function pull(){if(broken)return;const r=parse(read());if(r){const s=clea
 /** every change goes through here: newest state, then the change, then back to the browser. The change may return false to cancel. */
 export function change(f){pull();if(f(save)===false)return false;try{localStorage.setItem(KEY,JSON.stringify(save));broken=false}catch{if(!broken){broken=true;tell()}}return true}
 export const onOtherTab=f=>addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){pull();f()}});
-export const stars=()=>Object.values(save.stars).reduce((a,b)=>a+b,0);
+export const stars=()=>starSum(save.stars);
 export const ups=id=>save.up[id]||(save.up[id]={engine:0,tyres:0,nitro:0});
