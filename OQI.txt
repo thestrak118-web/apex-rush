@@ -34,6 +34,8 @@ Sinovlar (PY = ~/qa/qa-darslik/hrm-qa/venv/bin/python; public va single’dan bo
   node tools/sinov-yuklash.mjs           uzilgan, buzuq va javobsiz fayllar
   node tools/sinov-tugash.mjs            poyga har doim tugashi (vaqt chegarasi)
   node tools/sinov-nitro.mjs             nitro tugaganda pirillamasligi
+  node tools/sinov-tormoz.mjs            tormoz foyda berishi, yangi oʻyinchi marraga yetishi
+  node tools/sinov-tanga.mjs             tanga yigʻish hiylalari gʻalabadan kam berishi
   node tools/sinov-uzilish.mjs           doʻst bilan poyga: qotish, uyqu va internet uzilishi (~35 s)
   node tools/muvozanat.mjs               qiyinlik: besh xil o‘yinchi bilan poygalar
   PY tools/qora.py 0 1 2 3 4 5           buzilgan kadrlarni qidiradi

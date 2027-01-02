@@ -9,9 +9,12 @@ export const PARK=300,ROW=12;
 /** nobody drives alone for ever: some time after all the others are home the race ends, 30 s on a short road and up to 48 s on a long one. The same when it takes longer than at SLOW metres a second. */
 export const graceOf=T=>Math.round(T.total/130),SLOW=20;
 /** the five rivals for Rookie, Pro, Legend */
-export const FIELD=[{top:76.5,acc:14.6,grip:24.6,nitro:3,skill:.9},{top:84,acc:17,grip:26.6,nitro:3.2,skill:.92},{top:93,acc:20,grip:29,nitro:3.6,skill:.95}];
+export const FIELD=[{top:76.5,acc:14.6,grip:24.6,nitro:3,skill:.84},{top:84,acc:17,grip:26.6,nitro:3.2,skill:.905},{top:93,acc:20,grip:29,nitro:3.6,skill:.915}];
 /** feel of the guard rail and of the chasing field, tuned with tools/muvozanat.mjs */
-export const TUNE={hit:.1,scrape:5,drag:.19,wait:.05,chase:.085,self:3.1,easy:.6};
+export const TUNE={hit:.1,scrape:5,drag:.19,wait:.05,chase:.085,self:3.1,easy:.6,
+  // Why braking pays: a car that enters a bend more than `slack` too fast loses grip (fade) and runs wide, and a hard blow into the rail costs real speed, up to `most` of it.
+  // Only speed above `floor` m/s is taken that way, so a beginner who bounces along the rail still gets on. slide: extra grip with the drift button.
+  fade:2,slack:.15,hard:1.5,soft:6,most:.5,floor:42,slide:1.36};
 /** The clock of a race against a friend, in seconds since the start both agreed on. It always counts from that moment (go, in performance.now() time), so a page that stood still is back at the right time at once.
  * A computer that slept stops this clock. A clock can stand still but never run ahead, so the friend's later time is the right one, as far as the wall clock has room for it.
  * lead: how far the friend's reports have been ahead of this clock at most; the quickest report tells the most. Up to 0.1 s it means nothing. */
@@ -35,7 +38,7 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
     if(Math.abs(c.a)<RAIL){c.touch=Math.max(0,c.touch-dt*4);return}
     // Glance off: lose only the speed that points into the rail, then slide along it.
     const into=Math.max(0,c.v*Math.sin(c.psi*side));c.a=side*RAIL;
-    if(c.touch<=0&&into>1.2){c.v-=Math.min(into*.8+c.v*TUNE.hit,c.v*.25);c.hit=Math.min(1,into/16);emit('rail',c,c.hit)}
+    if(c.touch<=0&&into>1.2){const loss=Math.min(into*.8+c.v*TUNE.hit,c.v*.25);c.v-=loss+clamp((into-TUNE.soft)*TUNE.hard,0,Math.max(0,Math.min(c.v*TUNE.most,c.v-TUNE.floor)-loss));c.hit=Math.min(1,into/16);emit('rail',c,c.hit)}
     else if(c.v>12)c.v-=dt*(TUNE.scrape+c.v*TUNE.drag);
     c.touch=.3;c.psi=side*Math.min(c.psi*side,0)-side*Math.min(.05,into*.004);c.v=Math.max(c.v,6*(c.thr>0));
   }
@@ -45,7 +48,9 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
     // An empty nitro with the key still down waits for a new press or a proper refill; otherwise every drop would light it for a moment and the car would flutter.
     if(!i.nitro||c.nitro>REFILL)c.dry=false;else if(c.nitro<=.01)c.dry=true;
     c.boost=!!(i.nitro&&!c.dry&&c.nitro>.01&&c.v>4&&!i.brake);
-    if(dr){if(!c.drift)c.driftSide=Math.sign(c.st);c.driftT+=dt}else if(c.drift){if(c.driftT>.8){c.nitro=Math.min(1,c.nitro+.06);emit('driftEnd',c,c.driftT)}c.driftT=0}
+    if(dr){if(!c.drift){c.driftSide=Math.sign(c.st);c.driftP=0}c.driftT+=dt;
+      // points only for a real drift: into a bend, as fast as the bend is tight, and not along the rail. Weaving down a straight or crawling gives none.
+      if(c.st*f.k>0&&c.touch<=0)c.driftP+=dt*Math.min(1.5,Math.abs(f.k)*c.v*c.v/S.grip)}else if(c.drift){if(c.driftT>.8){c.nitro=Math.min(1,c.nitro+.06);emit('driftEnd',c,c.driftP)}c.driftT=0}
     c.drift=dr;
     c.nitro=clamp(c.nitro+dt*(c.boost?-1/S.nitro:dr?.13:c.draft?.06:.022),0,1);
     const top=S.top*(c.boost?1.2:1)*(c.draft?1.045:1);
@@ -53,7 +58,7 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
     if(c.v>top)acc=Math.min(acc,-9);
     acc-=f.g*6;if(dr)acc-=3.6;c.v=Math.max(0,c.v+acc*dt);
     // Turning: the road is followed partly by itself (easy), the rest is the player's; grip limits the sum.
-    const need=f.k*c.v,cap=S.grip*(dr?1.42:1)*(i.brake?.9:1)/Math.max(c.v,9);
+    const need=f.k*c.v,most=S.grip*(dr?TUNE.slide:1)*(i.brake?.9:1)/Math.max(c.v,9),cap=most*Math.max(.5,1-Math.max(0,Math.abs(need)/most-1-TUNE.slack)*TUNE.fade);
     let yaw=need*easy+c.st*Math.min(1.25,.34+19/Math.max(c.v,10))*(dr?1.25:1);
     yaw=clamp(yaw,-cap,cap);const slide=Math.max(0,Math.abs(need)-cap);
     // With the wheel let go the car straightens itself, but in a bend it still runs wide: the player has to steer.
@@ -79,9 +84,11 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
     let place=0;for(const o of cars)if(o!==c&&o.fin&&(o.fin<c.fin||o.fin===c.fin&&id(o)<id(c)))place++;
     if(!c.home){c.home=true;c.lat=c.v*Math.sin(c.psi)}
     const f=T.at(c.s),left=T.total+PARK-place*ROW-c.prog,cap=Math.sqrt(Math.max(0,left)*26),v=c.v;
-    c.v=v>cap?Math.max(cap,v-34*dt):v>42?v-8*dt:Math.min(cap,v+9*dt,Math.max(v,42));if(left<.05&&c.v<1)c.v=0;
+    // a car with a better place that drives beside this one, on the way to its row: let it go ahead first
+    const goal=place%2?3.4:-3.4,wait=left>12&&v>12&&cars.some(o=>o!==c&&o.fin&&(o.fin<c.fin||o.fin===c.fin&&id(o)<id(c))&&Math.abs(o.prog-c.prog)<LEN+3&&(o.a-c.a)*(goal-c.a)>0&&Math.abs(goal-c.a)>1);
+    c.v=v>cap?Math.max(cap,v-34*dt):v>42?v-8*dt:Math.min(cap,v+9*dt,Math.max(v,42));if(wait)c.v=Math.max(10,Math.min(c.v,v-14*dt));if(left<.05&&c.v<1)c.v=0;
     c.thr=c.v>v?.5:0;c.brake=c.v<v-10*dt;c.boost=c.drift=false;c.driftT=0;
-    const lat=clamp(((place%2?3.4:-3.4)-c.a)*.9,-1,1)*Math.min(4.5,c.v*.12);c.lat=clamp(lerp(c.lat,lat,1-Math.exp(-dt*3)),-c.v*.2,c.v*.2);
+    const lat=clamp((goal-c.a)*.9,-1,1)*Math.min(4.5,c.v*.3);c.lat=clamp(lerp(c.lat,lat,1-Math.exp(-dt*3)),-c.v*.35,c.v*.35);
     c.a+=c.lat*dt;if(c.v>.5)c.psi=Math.atan2(c.lat,c.v);c.st=clamp(f.k*90+c.psi*3,-1,1);c.slip=lerp(c.slip,0,1-Math.exp(-dt*5));
     c.prog+=Math.min(c.v*Math.cos(c.psi)/(1-clamp(c.a*f.k,-.4,.4))*dt,Math.max(0,left)||c.v*dt);
   }
@@ -125,6 +132,8 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
     const order=[...cars].sort((x,y)=>(x.fin||1e9)-(y.fin||1e9)||y.prog-x.prog);order.forEach((c,i)=>c.rank=i+1);race.order=order;
     if(!player.fin&&!player.dnf){if(!race.ends&&(cars.every(c=>c===player||c.fin||c.dnf)||race.t>T.total/SLOW))race.ends=race.t+graceOf(T);if(race.ends&&race.t>=race.ends){player.dnf=true;race.events.push({type:'dnf'})}}
   };
+  /** is the car too fast for what comes in the next second and a half, even when it brakes now? With a good line and the drift button half as much again as the grip limit still works. */
+  race.hot=()=>{const p=player;if(p.fin||p.dnf||p.v<20)return false;for(let d=0;d<p.v*1.5;d+=10)if(p.v>Math.sqrt(p.spec.grip*1.5/(Math.abs(T.k(p.s+d))+1e-5)+2*26*d))return true;return false};
   race.lap=()=>T.closed?clamp(Math.floor(player.prog/T.len)+1,1,T.def.laps):0;
   return race;
 }

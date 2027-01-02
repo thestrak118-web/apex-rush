@@ -8,9 +8,9 @@ function look(n,r,T){const o=r.order,L=o.map(c=>c.prog-T.total);
   if(!T.closed)ok(n+' yoʻl yetarli',T.len-T.start-o[0].prog>150);return o}
 const clash=(r,S)=>{for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){const a=r.cars[i],b=r.cars[j];if(a.fin&&b.fin&&Math.abs(a.prog-b.prog)<4&&Math.abs(a.a-b.a)<1.5)S.n++}};
 for(const d of TRACKS){const T=makeTrack(d);
-  for(const f of[.5,1.25]){const S={n:0},tier=0,p=makeCar({...DUEL[tier]}),r=makeRace(T,p,[0,1,2,3,4].map(()=>makeCar({...FIELD[tier]})),{skill:FIELD[tier].skill,seed:5});let end=0;
+  for(const[f,tier,seed]of[[.5,0,5],[1.25,0,5],[.8,0,8],[1.25,2,5]]){const S={n:0},p=makeCar({...DUEL[tier]}),r=makeRace(T,p,[0,1,2,3,4].map(()=>makeCar({...FIELD[tier]})),{skill:FIELD[tier].skill,seed});let end=0;
     for(let q=0;q<120*260&&(!end||r.t<end+14);q++){r.step(drv(p,T,f));r.events.length=0;clash(r,S);if(!end&&r.cars.every(c=>c.fin))end=r.t}
-    const o=look(`${d.id} f${f}`,r,T);console.log(d.id,'P'+p.rank,'yoʻlda ustma-ust (qadam):',S.n,'| oxirgi',Math.round(T.len-T.start-o[0].prog),'m yoʻl bor')}
+    const o=look(`${d.id} f${f} ${tier}`,r,T);console.log(d.id,'P'+p.rank,'yoʻlda ustma-ust (qadam):',S.n,'| oxirgi',Math.round(T.len-T.start-o[0].prog),'m yoʻl bor')}
   // two computers with 120 ms delay
   {const mk=()=>makeCar({...DUEL[0]}),R=['host','guest'].map(x=>makeRace(T,mk(),[mk(),...[0,1,2,3].map(()=>makeCar({...FIELD[0]}))],{skill:FIELD[0].skill,seed:9,duel:x})),wire=[[],[]];let end=0;
     for(let q=0;q<120*260&&(!end||R[0].t<end+14);q++){const now=q*DT;for(const s of[0,1]){const r=R[s];while(wire[s].length&&wire[s][0][0]<=now){const m=wire[s].shift()[1];r.report(r.cars[1],m.t,m.c[0]);for(let i=1;i<m.c.length;i++)r.report(r.cars[i+1],m.t,m.c[i])}

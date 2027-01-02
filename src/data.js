@@ -9,3 +9,6 @@ export const PAINTS=[['Azure',0x0766d8],['Signal red',0xd01a12],['Chevron yellow
 export const UPG=[['engine','Engine'],['tyres','Tyres'],['nitro','Nitro']];
 export const upCost=(car,l)=>Math.round((500+car.price*.07)*(l+1)/50)*50;
 export const specOf=(car,u={})=>({top:car.top*(1+.02*(u.engine||0)),acc:car.acc*(1+.055*(u.engine||0)),grip:car.grip*(1+.04*(u.tyres||0)),nitro:car.nitro*(1+.13*(u.nitro||0))});
+/** Prize money in coins. Drifts and overtakes add to it, but together never more than BONUS of what the winner of the same race gets: so a good place always pays more than any trick on the way. */
+export const prizeOf=(rank,tier,track)=>Math.round([1000,700,500,300,200,120][rank-1]*(1+tier*.8)*(1+track*.12)/10)*10,BONUS=.3;
+export const bonusMax=(tier,track)=>Math.round(prizeOf(1,tier,track)*BONUS/5)*5,driftCoins=points=>Math.min(200,Math.round(points*40/5)*5);

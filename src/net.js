@@ -1,6 +1,6 @@
 // Racing a friend: a thin line to the race server, which only passes messages between two players in a room.
 // Texts that start with "!" are for or from the server itself, everything else goes to the friend as JSON.
-const VERSION=1,now=()=>performance.now();
+const VERSION=2,now=()=>performance.now();
 /** the address is built in (build.mjs, APEX_SERVER) or given by our own server in a meta tag; without one the mode stays hidden */
 const address=()=>{const m=document.querySelector('meta[name=race-server]')?.content;if(m)return new URL(m,location.href).href.replace(/^http/,'ws');return __SERVER__};
 export const canNet=()=>!!address(),invite=code=>{const m=document.querySelector('meta[name=race-server]');return m?(m.dataset.page||location.origin+location.pathname)+'?room='+code:''};

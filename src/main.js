@@ -3,7 +3,7 @@ import {TRACKS,makeTrack,clamp,lerp,rng} from './track.js';
 import {makeCar,makeRace,clockOf,DT,FIELD,DUEL} from './sim.js';
 import {net,connect,leave,send,listen,canNet,invite,hostNow,quiet} from './net.js';
 import {buildWorld,canvasTex} from './world.js';
-import {CARS,PAINTS,UPG,upCost,specOf,makeModel,disposeModel,pose,loadCar,anyCar,gotCar,lately} from './cars.js';
+import {CARS,PAINTS,UPG,upCost,specOf,prizeOf,bonusMax,driftCoins,makeModel,disposeModel,pose,loadCar,anyCar,gotCar,lately} from './cars.js';
 import {picture,soon} from './load.js';
 import {makeParticles,makeSkids,makeWeather,makePost} from './fx.js';
 import {unlock,setSound,hush,suspend,engine,sfx} from './audio.js';
@@ -65,7 +65,7 @@ function clearRace(){settle();models.forEach(disposeModel);models=[];race=null;$
 // ---------- race ----------
 const NAMES=['Mara','Oskar','Juno','Teo','Ilse','Ravi','Kit','Noor','Bruno','Wren'],paintOf=id=>save.paint[id]??CARS.findIndex(c=>c.id===id);
 /** everything that has to be fresh when the lights go on */
-function grid(){$('tags').innerHTML=race.cars.slice(1).map(()=>'<span hidden></span>').join('');skids.userData.clear();acc=0;camA=race.player.a;fov=50;endT=0;lastMsg='';spin=0;touch.left=touch.right=touch.brake=touch.drift=touch.nitro=false;for(const k in keys)keys[k]=false;drawMap();document.body.classList.toggle('net',!!race.duel);document.body.classList.toggle('guest',race.duel==='guest')}
+function grid(){$('tags').innerHTML=race.cars.slice(1).map(()=>'<span hidden></span>').join('');skids.userData.clear();acc=0;camA=race.player.a;fov=50;endT=0;lastMsg='';spin=0;hotT=0;touch.left=touch.right=touch.brake=touch.drift=touch.nitro=false;for(const k in keys)keys[k]=false;drawMap();document.body.classList.toggle('net',!!race.duel);document.body.classList.toggle('guest',race.duel==='guest')}
 /** a car for somebody else; when its model does not arrive in time the driver takes one that is here, because a race must always start */
 async function rivalModel(c,color){const lod=q.rival<2;if(!gotCar(c.id,lod)&&!lately(c.id,true))await soon(loadCar(c.id,true),8e3);if(!gotCar(c.id,lod))c.id=hero.userData.id;return makeModel(c.id,color,gotCar(c.id,lod),q.shadows)}
 /** all of them, with the bar moving on */
@@ -139,10 +139,12 @@ function onEvent(e){const p=race.player;if(e.type==='dnf'){endT=.01;if(race.duel
   if(race.duel&&e.type==='finish'){endT=.01;settle();send({k:'fin',t:p.fin,r:race.round});say('Finish');sfx.win();return}
   if(e.type==='rail'){sfx.rail(e.x);shake=Math.max(shake,.25+e.x*.8);flash=Math.max(flash,e.x*.8);sparks(18)}
   else if(e.type==='bump'){sfx.bump(e.x);shake=Math.max(shake,.15+e.x*.5)}
-  else if(e.type==='pass'){sfx.pass();race.driftPay+=25;toast('Overtake +25')}
-  else if(e.type==='driftEnd'){const v=Math.min(200,Math.round(e.x*40/5)*5);race.driftPay+=v;sfx.drift();toast('Drift +'+v)}
+  else if(e.type==='pass'){sfx.pass();earn('Overtake',25)}
+  else if(e.type==='driftEnd'){const v=driftCoins(e.x);if(v)sfx.drift();earn('Drift',v)}
   else if(e.type==='finish')finish(p)}
-const prize=rank=>Math.round([1000,700,500,300,200,120][rank-1]*(1+race.tier*.8)*(1+(race.track??save.track)*.12)/10)*10;
+const prize=rank=>prizeOf(rank,race.tier,race.track??save.track);
+/** coins on the way, up to the limit of this race */
+function earn(name,v){if(v<5)return;const room=bonusMax(race.tier,race.track??save.track)-race.driftPay;if(room<=0){if(!race.full)toast('Bonus is full');race.full=true;return}v=Math.min(v,room);race.driftPay+=v;toast(name+' +'+v)}
 function finish(p){
   pull();const d=T.def,rank=p.rank,st=Math.max(0,4-rank),k=d.id+race.tier,old=save.stars[k]||0,best=save.best[k],time=p.fin;
   const place=prize(rank),fresh=Math.max(0,st-old)*200*(1+race.tier);
@@ -170,7 +172,7 @@ function camRace(dt,prog,a,c){
   else{const d=(camMode?8.4:6.15)+c.v*.011+(c.boost?.7:0);T.point(s-d,camA*.95,o1);T.point(s+14,camA*.9,o2);camera.position.set(o1.x,Math.max(o1.y,hero.position.y-o1.g*d)+(camMode?2.9:2.12),o1.z);camera.up.set(0,1,0);camera.lookAt(o2.x,lerp(o2.y,hero.position.y+o1.g*14,.4)-.15,o2.z);camera.rotateZ(-c.st*.012*Math.min(1,c.v/40));hero.visible=true}
   shake=Math.max(0,shake-dt*2.2);const k=shake*shake*.35+c.v*c.v*9e-7+(c.boost?.006:0);camera.position.x+=(Math.random()-.5)*k;camera.position.y+=(Math.random()-.5)*k;camera.fov=fov*(innerWidth<innerHeight?1.35:1);camera.updateProjectionMatrix()}
 // ---------- HUD ----------
-const gg=$('gauge').getContext('2d'),mg=$('map').getContext('2d');let mapBg,mapF,hudT=0;const set=(id,v)=>{const e=$(id);if(e._v!==v){e._v=v;e.textContent=v}};
+const gg=$('gauge').getContext('2d'),mg=$('map').getContext('2d');let mapBg,mapF,hudT=0,hotT=0;const set=(id,v)=>{const e=$(id);if(e._v!==v){e._v=v;e.textContent=v}};
 function drawMap(){let a=1e9,b=-1e9,c=1e9,d=-1e9;const n=T.closed?T.N:Math.ceil((T.start+T.total)/T.ds)+3;for(let i=0;i<n;i++){a=Math.min(a,T.X[i]);b=Math.max(b,T.X[i]);c=Math.min(c,T.Z[i]);d=Math.max(d,T.Z[i])}const k=252/Math.max(b-a,d-c);mapF=(x,z)=>[150+(x-(a+b)/2)*k,150+(z-(c+d)/2)*k];
   mapBg=document.createElement('canvas');mapBg.width=mapBg.height=300;const g=mapBg.getContext('2d');g.lineJoin=g.lineCap='round';for(const[w,s]of[[17,'#0c1013b0'],[7,'#fffdf2']]){g.beginPath();for(let i=0;i<n;i+=3)g.lineTo(...mapF(T.X[i],T.Z[i]));if(T.closed)g.closePath();g.lineWidth=w;g.strokeStyle=s;g.stroke()}const f=T.at(T.closed?0:T.start+T.total);g.fillStyle='#d8321c';const[x,y]=mapF(f.x,f.z);g.fillRect(x-7,y-7,14,14)}
 function say(m){if(m===lastMsg)return;lastMsg=m;const e=$('msg');e.textContent=m;e.classList.remove('pop');if(m){void e.offsetWidth;e.classList.add('pop')}}
@@ -180,6 +182,8 @@ function hud(dt,gear){
   $('nos').firstChild.style.transform=`scaleX(${p.nitro.toFixed(3)})`;$('nos').classList.toggle('on',p.boost);
   if(rt<0){const n=Math.ceil(-rt);if(n<=3&&lastMsg!==''+n){say(''+n);sfx.count()}}else if(rt<1){if(lastMsg!=='Go'){say('Go');sfx.go()}}else if(!p.fin&&rt>1){const lap=race.lap();if(T.closed&&lap===T.def.laps&&lap>1&&p.prog-T.len*(lap-1)<p.v*2)say('Final lap');else{const n=race.ends?Math.ceil(race.ends-rt):99;if(n>0&&n<6&&!p.dnf){if(lastMsg!==''+n){say(''+n);sfx.count()}}else if(!p.dnf)say('')}}
   hudT-=dt;if(hudT>0)return;hudT=.033;
+  // the speed turns red and the word under it says Brake when the next bend cannot be taken like this; it stays for a moment so that it does not flicker
+  hotT=race.hot()?.3:hotT-.033;const hot=hotT>0;if(document.body.classList.toggle('hot',hot)!==hud.hot){hud.hot=hot;$('unit').textContent=hot?'Brake':'km/h'}
   $('lap').innerHTML=`<b>${fmt(Math.max(0,p.fin||rt))}</b>${race.ends&&!p.fin?`<i>Finish within ${Math.max(0,Math.ceil(race.ends-rt))} s</i>`:T.closed?`Lap ${race.lap()} of ${T.def.laps}`:`${((T.total-clamp(p.prog,0,T.total))/1000).toFixed(1)} km to go`}`;
   const g=gg,top=p.spec.top*1.24,A0=2.36,A=4.56;g.clearRect(0,0,440,440);g.save();g.translate(220,220);g.lineCap='butt';g.lineWidth=15;g.strokeStyle='#fffdf22e';g.beginPath();g.arc(0,0,196,A0,A0+A);g.stroke();g.strokeStyle='#d8321c99';g.beginPath();g.arc(0,0,196,A0+A*.86,A0+A);g.stroke();g.strokeStyle=p.boost?'#39c8ff':'#f5b700';g.beginPath();g.arc(0,0,196,A0,A0+A*Math.min(1,p.v/top));g.stroke();
   g.strokeStyle='#fffdf2';for(let v=0;v<=top*3.6;v+=20){const a=A0+A*v/(top*3.6),m=v%40===0,c=Math.cos(a),s=Math.sin(a);g.lineWidth=m?4:2;g.beginPath();g.moveTo(c*184,s*184);g.lineTo(c*(m?166:173),s*(m?166:173));g.stroke()}g.restore();
