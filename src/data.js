@@ -1,0 +1,11 @@
+// The cars, colours and prices. Plain values without three.js, so the saved game can be checked against them in Node tests too.
+export const CARS=[
+ {id:'apex',name:'Apex 01',note:'Balanced mid-engine coupe',price:0,top:78,acc:15,grip:25,nitro:3.2},
+ {id:'pipkin',name:'Pipkin',note:'Small, light, sticks in every corner',price:2500,top:75,acc:16.5,grip:28.6,nitro:3},
+ {id:'bulwark',name:'Bulwark',note:'Huge punch, needs a firm hand',price:6000,top:82,acc:19,grip:24,nitro:3},
+ {id:'tideline',name:'Tideline GT',note:'Built for long fast bends',price:14000,top:87,acc:17,grip:26.5,nitro:3.8},
+ {id:'nyx',name:'Nyx 9',note:'The fastest thing on the mountain',price:30000,top:94,acc:20.5,grip:29,nitro:4.3}];
+export const PAINTS=[['Azure',0x0766d8],['Signal red',0xd01a12],['Chevron yellow',0xf2a900],['Pearl',0xe9e6dd],['Graphite',0x23272e],['Pine',0x0d5a3c],['Violet',0x5a1fc0],['Copper',0xb2501c]];
+export const UPG=[['engine','Engine'],['tyres','Tyres'],['nitro','Nitro']];
+export const upCost=(car,l)=>Math.round((500+car.price*.07)*(l+1)/50)*50;
+export const specOf=(car,u={})=>({top:car.top*(1+.02*(u.engine||0)),acc:car.acc*(1+.055*(u.engine||0)),grip:car.grip*(1+.04*(u.tyres||0)),nitro:car.nitro*(1+.13*(u.nitro||0))});

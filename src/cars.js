@@ -1,21 +1,20 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {CAR_FILES} from './files.js';
-export const CARS=[
- {id:'apex',name:'Apex 01',note:'Balanced mid-engine coupe',price:0,top:78,acc:15,grip:25,nitro:3.2},
- {id:'pipkin',name:'Pipkin',note:'Small, light, sticks in every corner',price:2500,top:75,acc:16.5,grip:28.6,nitro:3},
- {id:'bulwark',name:'Bulwark',note:'Huge punch, needs a firm hand',price:6000,top:82,acc:19,grip:24,nitro:3},
- {id:'tideline',name:'Tideline GT',note:'Built for long fast bends',price:14000,top:87,acc:17,grip:26.5,nitro:3.8},
- {id:'nyx',name:'Nyx 9',note:'The fastest thing on the mountain',price:30000,top:94,acc:20.5,grip:29,nitro:4.3}];
-export const PAINTS=[['Azure',0x0766d8],['Signal red',0xd01a12],['Chevron yellow',0xf2a900],['Pearl',0xe9e6dd],['Graphite',0x23272e],['Pine',0x0d5a3c],['Violet',0x5a1fc0],['Copper',0xb2501c]];
-export const UPG=[['engine','Engine'],['tyres','Tyres'],['nitro','Nitro']];
-export const upCost=(car,l)=>Math.round((500+car.price*.07)*(l+1)/50)*50;
-export const specOf=(car,u={})=>({top:car.top*(1+.02*(u.engine||0)),acc:car.acc*(1+.055*(u.engine||0)),grip:car.grip*(1+.04*(u.tyres||0)),nitro:car.nitro*(1+.13*(u.nitro||0))});
-const loader=new GLTFLoader(),cache={};
+import {file,picture,soon} from './load.js';
+export * from './data.js';
+const loader=new GLTFLoader(),cache={},ready={},failed={},key=(id,lod)=>id+(lod?'-lo':'');
 // Some servers unpack .gz files on the way, so look at the first bytes before unpacking.
-async function glb(url){const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);let b=await r.arrayBuffer();const h=new Uint8Array(b,0,2);if(h[0]===0x1f&&h[1]===0x8b)b=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();return(await loader.parseAsync(b,'')).scene}
-export function loadCar(id,lod){const k=id+(lod?'-lo':'');return cache[k]||(cache[k]=glb(CAR_FILES[id][lod?'lo':'hi']))}
-const shTex={};const shadowTex=id=>shTex[id]||(shTex[id]=Object.assign(new THREE.TextureLoader().load(CAR_FILES[id].sh),{colorSpace:THREE.SRGBColorSpace}));
+const glb=url=>file(url,async b=>{const h=new Uint8Array(await b.slice(0,2).arrayBuffer());if(h[0]===0x1f&&h[1]===0x8b)b=await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).blob();return(await loader.parseAsync(await b.arrayBuffer(),'')).scene});
+/** a failed download is forgotten, so the next call asks for the file again */
+export function loadCar(id,lod){const k=key(id,lod);return cache[k]||(cache[k]=glb(CAR_FILES[id][lod?'lo':'hi']).then(s=>ready[k]=s,e=>{delete cache[k];failed[k]=performance.now();throw e}))}
+/** this form did not arrive a moment ago: with a stand-in at hand nobody should wait for it again right away */
+export const lately=(id,lod)=>performance.now()-(failed[key(id,lod)]??-1e9)<30e3;addEventListener('online',()=>{for(const k in failed)delete failed[k]});
+/** which form of a car is here already: 2 = full, 1 = light, 0 = none; the wanted one counts first */
+export const gotCar=(id,lod)=>ready[key(id,lod)]?lod?1:2:ready[key(id,!lod)]?lod?2:1:0;
+/** the wanted form of a car, or the other one when that does not arrive */
+export const anyCar=async(id,lod)=>lately(id,lod)&&gotCar(id,lod)||loadCar(id,lod).catch(e=>gotCar(id,lod)||loadCar(id,!lod).catch(()=>{throw e}));
+const shTex={};const shadowTex=id=>shTex[id]||(shTex[id]=picture(CAR_FILES[id].sh).then(i=>{const t=new THREE.Texture(i);t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t},()=>{setTimeout(()=>delete shTex[id],30e3);return null}));
 const S=o=>new THREE.MeshStandardMaterial({vertexColors:true,...o});P=o=>new THREE.MeshPhysicalMaterial({vertexColors:true,...o});let shared;
 function materials(color){
   shared??={glass:new THREE.MeshPhysicalMaterial({color:0x0e1116,metalness:.35,roughness:.07,clearcoat:1,envMapIntensity:1.5,vertexColors:true}),plastic:P({color:0x111111,roughness:.66,specularIntensity:.25}),carbon:P({color:0x191a1c,roughness:.42,specularIntensity:.45}),tire:S({color:0x141414,roughness:.86}),
@@ -26,11 +25,11 @@ function materials(color){
 const flameGeo=new THREE.ConeGeometry(.055,1,10,1,true).translate(0,.5,0).rotateX(Math.PI/2);
 /** one drivable car; detail 2 = full model, 1 = light model */
 export async function makeModel(id,color,detail,shadows){
-  const meta=CAR_FILES[id].meta,src=await loadCar(id,detail<2),g=new THREE.Group(),body=src.clone(true),mats=materials(color),wheels=[];
+  const meta=CAR_FILES[id].meta,[src,under]=await Promise.all([loadCar(id,detail<2),soon(shadowTex(id),3e3)]),g=new THREE.Group(),body=src.clone(true),mats=materials(color),wheels=[];
   body.traverse(o=>{if(/^wheel_/.test(o.name)){o.rotation.order='YXZ';o.userData.front=o.name[6]==='f';o.userData.r=o.userData.front?meta.wheelRadiusF:meta.wheelRadiusR;wheels.push(o)}
     if(o.isMesh){const n=o.name.replace(/_(fl|fr|rl|rr)(_\d+)?$/,'').replace(/_\d+$/,'');o.material=mats[n]||mats.plastic;o.castShadow=!!shadows}});
   const tilt=new THREE.Group();tilt.add(body);g.add(tilt);
-  const sh=new THREE.Mesh(new THREE.PlaneGeometry(...meta.shadow),new THREE.MeshBasicMaterial({map:shadowTex(id),transparent:true,blending:THREE.MultiplyBlending,premultipliedAlpha:true,toneMapped:false,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-6}));sh.rotation.x=-Math.PI/2;sh.position.y=.035;sh.renderOrder=2;g.add(sh);
+  const sh=new THREE.Mesh(new THREE.PlaneGeometry(...meta.shadow),new THREE.MeshBasicMaterial({map:under,transparent:true,blending:THREE.MultiplyBlending,premultipliedAlpha:true,toneMapped:false,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-6}));sh.rotation.x=-Math.PI/2;sh.position.y=.035;sh.renderOrder=2;if(under)g.add(sh);
   const fm=new THREE.MeshBasicMaterial({color:new THREE.Color(.35,1.5,4),blending:THREE.AdditiveBlending,transparent:true,opacity:.8,depthWrite:false,toneMapped:true}),flames=meta.exhausts.map(p=>{const f=new THREE.Mesh(flameGeo,fm);f.position.set(...p);f.visible=false;g.add(f);return f});
   g.rotation.order='YXZ';g.userData={id,meta,wheels,tilt,mats,flames,spin:0,sh};return g;
 }

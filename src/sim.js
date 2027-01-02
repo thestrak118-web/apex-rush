@@ -3,9 +3,11 @@ import {RAIL,clamp,lerp,rng} from './track.js';
 export const DT=1/120;
 /** both friends get the same car strength, whatever they picked in the garage */
 export const DUEL=[{top:78,acc:15,grip:25,nitro:3.2},{top:84,acc:19.8,grip:25.2,nitro:3.4},{top:95,acc:21.8,grip:30,nitro:4.8}];
-const LEN=4.6,WID=2.02;
+const LEN=4.6,WID=2.02,STOP={steer:0,gas:0,brake:1};
 /** after the finish the cars line up in two rows: the winner stops PARK metres behind the line, everybody else ROW metres further back */
 export const PARK=300,ROW=12;
+/** nobody drives alone for ever: some time after all the others are home the race ends, 30 s on a short road and up to 48 s on a long one. The same when it takes longer than at SLOW metres a second. */
+export const graceOf=T=>Math.round(T.total/130),SLOW=20;
 /** the five rivals for Rookie, Pro, Legend */
 export const FIELD=[{top:76.5,acc:14.6,grip:24.6,nitro:3,skill:.9},{top:84,acc:17,grip:26.6,nitro:3.2,skill:.92},{top:93,acc:20,grip:29,nitro:3.6,skill:.95}];
 /** feel of the guard rail and of the chasing field, tuned with tools/muvozanat.mjs */
@@ -20,7 +22,7 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
   const R=rng(seed),cars=[player,...rivals],n=cars.length;
   // duel: '' alone, 'host' or 'guest' against a friend (cars[1]). The friends start side by side behind the four rivals, which the host drives.
   cars.forEach((c,i)=>{const g=duel?(i<2?4:i-2):c===player?n-1:i-1;c.prog=-7-g*8.5;c.a=duel&&i<2?((i===0)===(duel==='host')?-3.3:3.3):g%2?3.3:-3.3;c.remote=!!duel&&(i===1||i>1&&duel==='guest');c.s=T.start+c.prog;c.lane=(R()-.5)*3.4;c.ph=R()*9;c.pace=skill*(1.0+(.018*(n-2-(i-1))-.03));c.fin=0});
-  const race={T,cars,player,duel,t:-3.2,over:false,events:[],near:0};
+  const race={T,cars,player,duel,t:-3.2,ends:0,events:[],near:0};
   race.order=[...cars].sort((x,y)=>y.prog-x.prog);race.order.forEach((c,i)=>c.rank=i+1);
   const emit=(type,c,x)=>{if(c===player)race.events.push({type,x})};
   function rail(c,dt){
@@ -104,14 +106,15 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
   race.step=(input,dt=DT)=>{
     race.t+=dt;if(race.t<0)return;
     for(const c of cars){
-      if(c.remote)follow(c,dt);else if(c.fin)park(c,dt);else if(c===player)drive(c,input,dt);else pilot(c,dt);
+      if(c.remote)follow(c,dt);else if(c.fin)park(c,dt);else if(c===player||c.dnf)drive(c,c.dnf?STOP:input,dt);else pilot(c,dt);
       if(!c.remote)rail(c,dt);c.hit=Math.max(0,c.hit-dt*2.6);c.bump=Math.max(0,c.bump-dt*3);
     }
     contact();
     player.draft=false;if(!player.fin)for(const o of cars)if(o!==player){const d=o.prog-player.prog;if(d>5&&d<26&&Math.abs(o.a-player.a)<1.7&&player.v>30)player.draft=true;
       const was=o.gap;o.gap=d;if(was>0&&d<=0&&Math.abs(o.a-player.a)<2.9&&player.v>o.v+2&&player.v>35){race.near++;player.nitro=Math.min(1,player.nitro+.07);emit('pass',player,1)}}
     for(const c of cars){c.s=T.wrap(T.start+c.prog);if(!c.fin&&!c.remote&&c.prog>=T.total){c.fin=race.t;if(c===player)race.events.push({type:'finish'})}}
-    const order=[...cars].sort((x,y)=>(x.fin||1e9)-(y.fin||1e9)||y.prog-x.prog);order.forEach((c,i)=>c.rank=i+1);race.order=order;race.over=!!player.fin;
+    const order=[...cars].sort((x,y)=>(x.fin||1e9)-(y.fin||1e9)||y.prog-x.prog);order.forEach((c,i)=>c.rank=i+1);race.order=order;
+    if(!player.fin&&!player.dnf){if(!race.ends&&(cars.every(c=>c===player||c.fin||c.dnf)||race.t>T.total/SLOW))race.ends=race.t+graceOf(T);if(race.ends&&race.t>=race.ends){player.dnf=true;race.events.push({type:'dnf'})}}
   };
   race.lap=()=>T.closed?clamp(Math.floor(player.prog/T.len)+1,1,T.def.laps):0;
   return race;

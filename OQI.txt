@@ -3,7 +3,7 @@ Apex Rush: 3D poyga o‘yini (CrazyGames uchun)
 Ochish: "Apex Rush.html" ni ikki marta bosing (bitta fayl, 9,3 MB).
 CrazyGames’ga yuklanadigan nusxa: public/ papkasi (6,9 MB, 25 ta fayl).
 
-Vercel (GitHub: thestrak118-web/apex-rush, yopiq repo):
+Vercel (GitHub: thestrak118-web/apex-rush, ochiq repo):
   1. vercel.com → Add New → Project → apex-rush → Import → Deploy. Sozlamaga tegilmaydi, hammasi vercel.json da.
   2. Do‘stga beriladigan manzil: https://apex-rush-rust.vercel.app (yoki o‘yindagi Copy link). Nomida asosit yoki git-main bor manzillar begonadan Vercel kirishini so‘raydi.
   3. Redis shart emas: o‘yin do‘stning xonasini serverning hamma nusxasidan o‘zi qidirib topadi.
@@ -16,7 +16,8 @@ Sherik bilan o‘ynash boshqa joylarda:
 
 asl/      sizdan kelgan asl fayl, o‘zgartirilmaydi
 src/      o‘yin kodi: track.js trassalar, sim.js fizika va raqiblar, env.js + world.js manzaralar,
-          cars.js mashinalar va narxlar, main.js o‘yin oqimi, style.css ko‘rinish
+          data.js mashinalar va narxlar, cars.js mashina modellari, load.js fayllarni qayta urinish bilan yuklash,
+          save.js saqlanma (tekshiruv va ikki oyna), main.js o‘yin oqimi, style.css ko‘rinish
 model/    beshta mashina (apex, pipkin, bulwark, tideline, nyx)
 assets/   yer teksturalari va shriftlar
 server/   poyga serveri (faqat Node, qo‘shimcha paketsiz), src/net.js unga ulanadi; api/ws.js shu serverning Vercel nusxasi
@@ -29,6 +30,9 @@ Mashinani qayta yasash: blender -b -P tools/mashina.py -- model <nomi> AO
 
 Sinovlar (PY = ~/qa/qa-darslik/hrm-qa/venv/bin/python; public va single’dan boshqasi sinov nusxasini ishlatadi):
   node tools/sinov-sim.mjs               trassa shakli va to‘siq
+  node tools/sinov-saqlanma.mjs          buzuq saqlanmalar, ikki oyna, to‘lgan xotira
+  node tools/sinov-yuklash.mjs           uzilgan, buzuq va javobsiz fayllar
+  node tools/sinov-tugash.mjs            poyga har doim tugashi (vaqt chegarasi)
   node tools/muvozanat.mjs               qiyinlik: besh xil o‘yinchi bilan poygalar
   PY tools/qora.py 0 1 2 3 4 5           buzilgan kadrlarni qidiradi
   PY tools/ravon.py 0:auto               kadr tezligi

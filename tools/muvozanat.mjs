@@ -1,7 +1,7 @@
 // race balance with players of different skill, all with a reaction delay: node tools/muvozanat.mjs [key=value ...] changes TUNE
 import {TRACKS,makeTrack,clamp} from '../src/track.js'; import {makeCar,makeRace,FIELD,TUNE} from '../src/sim.js'; import fs from 'node:fs';
 for(const a of process.argv.slice(2)){const[k,v]=a.split('=');if(/^r[012]$/.test(k))FIELD[k[1]].skill=+v;else TUNE[k]=+v}
-const src=fs.readFileSync(new URL('../src/cars.js',import.meta.url),'utf8'),CARS=eval(src.match(/export const CARS=(\[[\s\S]*?\]);/)[1]);
+const src=fs.readFileSync(new URL('../src/data.js',import.meta.url),'utf8'),CARS=eval(src.match(/export const CARS=(\[[\s\S]*?\]);/)[1]);
 const up=(c,l)=>({top:c.top*(1+.02*l),acc:c.acc*(1+.055*l),grip:c.grip*(1+.04*l),nitro:c.nitro*(1+.13*l)});
 // Steering is wanted as an amount and given as key taps (80 ms steps), like a person on a keyboard.
 const tap=(p,want)=>{p.tk=(p.tk||0)+1;if(p.tk%10===1){p.er=clamp((p.er||0)+want,-1.2,1.2);p.key=Math.abs(p.er)>.5?Math.sign(p.er):0;p.er-=p.key}return p.key||0};
