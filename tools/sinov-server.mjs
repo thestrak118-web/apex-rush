@@ -17,7 +17,10 @@ try{
   g2.close();const g4=await con();g4.send(`!back ${code} g ${'0'.repeat(18)}`);ok('begona kalit bilan oʻrin olib boʻlmaydi',await g4.next()==='!no gone');g4.send(`!back ${code} g ${gk[2]}`);ok('uzilgan mehmon oʻz oʻrniga qaytadi',await g4.next()==='!again 1');await zz(600);h.send('{"k":"d"}');ok('qaytgandan keyin xabar yetadi, ega hech narsa sezmadi',await g4.next()==='{"k":"d"}'&&!h.L.length);
   h.send('!bye');ok('ega ketsa xabar keladi',await g4.next()==='!left');const g3=await con();g3.send('!join '+code);ok('ega ketgach xona yopiladi',await g3.next()==='!no none sure');
   const big=await con();big.send('!new');await big.next();big.send('x'.repeat(5000));await zz(150);ok('katta xabar uziladi',big.shut);
-  const fl=await con();fl.send('!new');await fl.next();for(let i=0;i<400;i++)fl.send('y');await zz(300);ok('toʻxtovsiz xabar uziladi',fl.shut);
+  const fl=await con();fl.send('!new');const fc=(await fl.next()).split(' ')[1],fg=await con();fg.send('!join '+fc);await fg.next();await fl.next();
+  for(let i=0;i<500;i++)fl.send('{"k":"s","i":'+i+'}');await zz(200);const b1n=fg.L.length;fg.L.length=0;ok('uzilishdan keyingi 500 xabar: hech kim haydalmaydi, ortiqchasi tashlanadi ('+b1n+' tasi oʻtdi)',!fl.shut&&b1n>=100&&b1n<160);
+  fl.send('{"k":"s","i":"yangi"}');ok('undan keyingi xabar darrov oʻtadi',await fg.next()==='{"k":"s","i":"yangi"}');
+  for(let i=0;i<1500;i++)fl.send('y');await zz(300);ok('toʻxtovsiz xabar uziladi',fl.shut);fg.close();
   ok('niqobsiz kadr uziladi',(await raw(Buffer.from([0x81,1,65])))[1]);ok('axlat baytlar uziladi',(await raw(Buffer.from(Array.from({length:300},(_, i)=>(i*73+11)&255))))[1]);ok('boshqa manzil rad etiladi',(await raw(Buffer.alloc(1),'/admin'))[0].includes('400'));
   const many=[];for(let i=0;i<50;i++)many.push(con().catch(()=>null));const got=(await Promise.all(many)).filter(Boolean);ok('bitta manzildan ulanish cheklangan ('+got.length+')',got.length<=40);got.forEach(w=>w.close());for(const w of[g,h,g3,g4])w.close();await zz(200);
   const st=await(await fetch(B+'/health')).json();ok('hammasi yopilgach boʻsh: '+JSON.stringify(st),st.rooms===0&&st.players===0);

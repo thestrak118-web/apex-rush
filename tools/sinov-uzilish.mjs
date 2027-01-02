@@ -1,0 +1,35 @@
+// A race against a friend when something goes wrong: a page that stands still, a computer that sleeps, a line that goes dead.
+import http from 'node:http';import net from 'node:net';import {spawn} from 'node:child_process';import {TRACKS,makeTrack} from '../src/track.js';import {makeCar,makeRace,clockOf,DT,FIELD,DUEL} from '../src/sim.js';import {attach} from '../server/rooms.mjs';
+let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log(c?'ok  ':'XATO',n,x)},zz=ms=>new Promise(r=>setTimeout(r,ms));
+// ---------- the clock: two computers, each with its own time, reports travel 40-130 ms ----------
+// who = 0 host, 1 guest; freeze: the page stands still for s seconds; sleep: its performance.now() stands still too
+function duel({who,s,sleep,at=20}){const T=makeTrack(TRACKS[0]),mk=()=>makeCar({...DUEL[0]}),off=[5e4,9e5],lost=[0,0],wire=[[],[]],R=['host','guest'].map(d=>makeRace(T,mk(),[mk(),...[0,1,2,3].map(()=>makeCar({...FIELD[0]}))],{skill:FIELD[0].skill,seed:5,duel:d}));let moved=0,seed=1,end=0;
+  const rnd=()=>(seed=seed*16807%2147483647)/2147483647,perf=(i,ms)=>ms+off[i]-lost[i],C=[0,1].map(i=>clockOf(perf(i,3200),perf(i,0),1e12)),go0=C.map(c=>c.go),inp=r=>({steer:-Math.sign(r.player.a)*Math.min(1,Math.abs(r.player.a)*.2)-r.player.psi*4,gas:1,brake:0});
+  for(let ms=0;ms<16e4;ms+=1000/60){for(const i of[0,1]){const r=R[i],from=3200+at*1000;if(i===who&&ms>from&&ms<from+s*1000){if(sleep)lost[i]=ms-from;continue}
+      while(wire[i].length&&wire[i][0][0]<=ms){const m=wire[i].shift()[1];C[i].hear(m.t,perf(i,ms),1e12+ms,80);r.report(r.cars[1],m.t,m.c[0]);for(let k=1;k<m.c.length;k++)r.report(r.cars[k+1],m.t,m.c[k])}
+      while(C[i].at(perf(i,ms))-r.t>=DT){r.step(inp(r));r.events.length=0}wire[1-i].push([ms+40+rnd()*90,{t:r.t,c:(i?[r.player]:[r.player,...r.cars.slice(2)]).map(r.pack)}])}
+    if(R[0].player.fin&&R[1].player.fin&&!end)end=ms;if(end&&ms>end+(s+2)*1000)break}
+  moved=Math.max(...C.map((c,i)=>Math.abs(c.go-go0[i]-(sleep&&i===who?-s*1000:0))));const [h,g]=R;return{gap:Math.abs(h.t-g.t),fin:Math.max(Math.abs(h.player.fin-g.cars[1].fin),Math.abs(g.player.fin-h.cars[1].fin)),same:(h.player.fin<h.cars[1].fin)===(g.cars[1].fin<g.player.fin),moved,times:[h.player.fin,g.player.fin].map(x=>x.toFixed(2)).join('/')}}
+const ONE=process.argv[2]; // net.js knows one server address, so every dead line gets a process of its own
+if(!ONE){for(const who of[0,1]){const w=who?'mehmon':'mezbon';
+  for(const s of[0,5,12,16,20,24]){const r=duel({who,s});ok(`${w} ${s} s qotdi: soatlar teng, gʻolib bir xil`,r.gap<.05&&r.fin<.01&&r.same&&r.moved<1,`farq ${(r.gap*1000).toFixed(0)} ms, marra ${r.times}`)}
+  for(const s of[6,18]){const r=duel({who,s,sleep:true});ok(`${w}ning kompyuteri ${s} s uxladi`,r.gap<.05&&r.fin<.01&&r.same&&r.moved<50,`farq ${(r.gap*1000).toFixed(0)} ms`)}}
+const c=clockOf(0,1000,5e6);c.hear(9999,1000,5e6,50);ok('yolgʻon vaqt soatni yarim soniyadan ortiq surmaydi',c.at(1000)<1.6,c.at(1000).toFixed(2))}
+// ---------- the line: a server behind a door that can go dead. What is sent meanwhile waits and comes in one burst, as with TCP; an old line wakes late, a new knock is lost ----------
+let door='';globalThis.__SERVER__='';globalThis.document={querySelector:()=>({content:door,dataset:{}})};globalThis.location={href:'http://127.0.0.1/',origin:'',pathname:'/'};
+async function line(){const s=http.createServer(),L=new Set();attach(s);await new Promise(r=>s.listen(0,'127.0.0.1',r));let dead=false;
+  const d=net.createServer(c=>{if(dead){L.add({lost:c});c.on('error',()=>{});return}const u=net.connect(s.address().port,'127.0.0.1'),e={c,u};L.add(e);c.on('data',b=>u.write(b));u.on('data',b=>c.write(b));const end=()=>{c.destroy();u.destroy();L.delete(e)};for(const x of[c,u]){x.on('error',end);x.on('close',end)}if(dead){c.pause();u.pause()}});await new Promise(r=>d.listen(0,'127.0.0.1',r));
+  return{url:`ws://127.0.0.1:${d.address().port}/ws`,kill(){dead=true;for(const e of L){e.c?.pause();e.u?.pause()}},wake(late){dead=false;const old=[...L];for(const e of old)if(e.lost){e.lost.destroy();L.delete(e)}setTimeout(()=>old.forEach(e=>{e.c?.resume();e.u?.resume()}),late)},close(){d.close();s.close();for(const e of L){(e.c||e.lost).destroy();e.u?.destroy()}}}}
+let id=0;async function pair(D){door=D.url;const n=++id,A=[];for(const k of['h','g']){const m=await import(`../src/net.js?${k}${n}`),P={m,note:[],got:[],last:0,n:0};m.listen({room(){},ping(){},peer(){P.peer=true},left(){P.note.push('left')},fail(w){P.note.push('fail '+w)},msg(x){if(x.k==='num')P.got.push(x.v);else if(x.k==='s')P.last=x.t}});A.push(P)}
+  const[h,g]=A,wire=(P,code)=>P.m.connect(code,{car:1,paint:1});return{h,g,A,wire}}
+async function outage(sec,late){const D=await line(),{h,g,A,wire}=await pair(D);await wire(h,'');await wire(g,h.m.net.code);for(let i=0;i<50&&!(h.peer&&g.peer);i++)await zz(50);
+  let sent=0;const beat=A.map(P=>{let t=0;return setInterval(()=>{const n=performance.now();if(n-t<(P.m.quiet()>1000?500:48))return;t=n;P.m.send({k:'s',r:1,t:n/1000,c:[[1,2,3,4,5,6,7,8]]})},16)}),num=setInterval(()=>{sent++;for(const P of A)P.m.send({k:'num',v:sent})},700);for(const P of A)P.m.net.free=false;
+  await zz(1500);D.kill();await zz(sec*1000);const t=performance.now();D.wake(late);let back=0;while(performance.now()-t<9000){await zz(20);if(A.every(P=>P.last>t/1000)){ // both hear something that was sent after the line came back
+    back=performance.now()-t;break}}
+  await zz(Math.max(1500,late+800-(performance.now()-t)));clearInterval(num);await zz(1600);beat.forEach(clearInterval);const all=A.every(P=>P.got.length===sent&&P.got.every((v,i)=>v===i+1)),n=A.flatMap(P=>P.note);
+  ok(`aloqa ${sec} s uzildi${late?', eski liniya yana '+late/1000+' s jim':''}: poyga davom etadi`,back>0&&back<3000&&!n.length&&all,`${(back/1000).toFixed(1)} s da tiklandi, ${sent} ta muhim xabar ${all?'bir martadan yetdi':'YETMADI '+A.map(P=>P.got.length)}${n.length?', '+n:''}`);h.m.leave();g.m.leave();await zz(100);D.close()}
+// ---------- a guest whose page slept for longer than the host waits is told that the race goes on without it ----------
+async function late(){const D=await line(),{h,wire}=await pair(D);await wire(h,'');const w=new WebSocket(D.url),L=[];w.onmessage=e=>L.push(e.data);await new Promise(r=>w.onopen=r);w.send('!join '+h.m.net.code);await zz(200);w.send(JSON.stringify({k:'hi',v:1,car:0,paint:0,i:7,n:1}));await zz(200);h.m.net.free=false;await zz(26500);const gave=h.note.join();w.send('{"k":"p","a":1}');await zz(200);ok('26 s jim qolgan mehmon: mezbon kutmaydi, uygʻongan mehmonga aytadi',gave==='left'&&L.includes('{"k":"out"}'),gave);h.m.leave();w.close();await zz(100);D.close()}
+if(ONE==='late')await late();else if(ONE)await outage(+ONE,+process.argv[3]);
+else bad+=(await Promise.all([['3','0'],['5','6000'],['8','6000'],['8','0'],['10','3000'],['14','9000'],['late']].map(a=>new Promise(r=>spawn(process.execPath,[process.argv[1],...a],{stdio:'inherit'}).on('exit',r))))).filter(Boolean).length;
+if(!ONE)console.log(bad?bad+' ta xato':'uzilish: hammasi joyida');process.exit(bad?1:0);

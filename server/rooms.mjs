@@ -41,12 +41,13 @@ export function attach(server,{proxy=false}={}){
     const no=s=>{sock.end(`HTTP/1.1 ${s}\r\nConnection: close\r\n\r\n`)};sock.on('error',()=>sock.destroy());
     if(!/\/ws$/.test(q.url.split('?')[0])||!key||(q.headers.upgrade||'').toLowerCase()!=='websocket')return no('400 Bad Request');if((perIp.get(ip)||0)>=MAX_IP)return no('429 Too Many Requests');
     sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+crypto.createHash('sha1').update(key+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')+'\r\n\r\n');sock.setNoDelay?.(true);sock.setTimeout?.(0);
-    const c={id:String(++num),ip,seat:null,pal:'',at:'',busy:false,miss:0,seen:Date.now(),left:120,was:Date.now(),
+    const c={id:String(++num),ip,seat:null,pal:'',at:'',busy:false,miss:0,seen:Date.now(),left:120,over:0,was:Date.now(),
       frame(op,b){if(sock.destroyed||sock.writableEnded)return;const n=b.length;sock.write(Buffer.concat([n<126?Buffer.from([0x80|op,n]):Buffer.from([0x80|op,126,n>>8,n&255]),b]))},
       text(s){if(sock.writableLength<65536)c.frame(1,Buffer.from(s))},end(now=true){c.frame(8,Buffer.from([3,232]));sock.end();setTimeout(()=>sock.destroy(),2000).unref();gone(c,now)}};
     conns.set(c.id,c);perIp.set(ip,(perIp.get(ip)||0)+1);sock.on('close',()=>gone(c,false));sock.on('end',()=>{sock.end();gone(c,false)});
     let buf=Buffer.alloc(0),due=0;
-    const take=s=>{const t=Date.now();c.left=Math.min(120,c.left+(t-c.was)*.06);c.was=t;if(--c.left<0)return c.end(); // about 60 messages a second
+    // About 60 messages a second pass. What is more is dropped: after a break in the line everything that waited comes in one go, the reports are stale by then and important messages are sent again. Only who never stops is cut off.
+    const take=s=>{const t=Date.now(),d=t-c.was;c.left=Math.min(120,c.left+d*.06);c.over=Math.max(0,c.over-d*.01);c.was=t;if(c.left<1){if(++c.over>600)c.end(false);return}c.left--;
       if(s[0]==='!')return command(c,s);if(!c.seat||!c.pal)return;if(!LAG)return post(c.pal,'m',s);due=Math.max(due,t+LAG+Math.random()*JIT);setTimeout(()=>post(c.pal,'m',s),due-t)};
     const read=d=>{buf=buf.length?Buffer.concat([buf,d]):d;c.seen=Date.now();
       while(buf.length>=2&&conns.has(c.id)){const op=buf[0]&15,fin=buf[0]&128;let n=buf[1]&127,i=2;if(!(buf[1]&128)||!fin||n===127||![1,8,9,10].includes(op))return c.end();if(n===126){if(buf.length<4)return;n=buf.readUInt16BE(2);i=4}if(n>MAX_TEXT)return c.end();if(buf.length<i+4+n)return;

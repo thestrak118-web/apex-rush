@@ -12,6 +12,11 @@ export const graceOf=T=>Math.round(T.total/130),SLOW=20;
 export const FIELD=[{top:76.5,acc:14.6,grip:24.6,nitro:3,skill:.9},{top:84,acc:17,grip:26.6,nitro:3.2,skill:.92},{top:93,acc:20,grip:29,nitro:3.6,skill:.95}];
 /** feel of the guard rail and of the chasing field, tuned with tools/muvozanat.mjs */
 export const TUNE={hit:.1,scrape:5,drag:.19,wait:.05,chase:.085,self:3.1,easy:.6};
+/** The clock of a race against a friend, in seconds since the start both agreed on. It always counts from that moment (go, in performance.now() time), so a page that stood still is back at the right time at once.
+ * A computer that slept stops this clock. A clock can stand still but never run ahead, so the friend's later time is the right one, as far as the wall clock has room for it.
+ * lead: how far the friend's reports have been ahead of this clock at most; the quickest report tells the most. Up to 0.1 s it means nothing. */
+export const clockOf=(go,now,wall)=>({go,base:go,lead:.1,wall:wall-(now-go),at(n){return(n-this.go)/1000},
+  hear(t,n,w,rtt){const lead=Math.min(t,(w-this.wall)/1000+.5)-(n-this.base)/1000;if(lead>this.lead){this.lead=lead;this.go=this.base-lead*1000-Math.min(rtt,400)/2}}});
 /** spec: top (m/s), acc (m/s2), grip (m/s2 lateral), nitro (seconds of boost) */
 export function makeCar(spec,o={}){return{spec,s:0,prog:0,a:0,v:0,psi:0,st:0,slip:0,nitro:1,boost:false,drift:false,driftT:0,touch:0,hit:0,bump:0,air:0,draft:false,brake:false,thr:0,fin:0,rank:1,...o}}
 /** racing line: cut towards the inside of the coming bend */
@@ -94,9 +99,11 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
   race.pack=c=>[+c.prog.toFixed(2),+c.a.toFixed(2),+c.v.toFixed(2),+c.psi.toFixed(3),+c.slip.toFixed(3),+c.st.toFixed(2),(c.brake?1:0)|(c.boost?2:0)|(c.drift?4:0)|(c.thr?8:0),+c.fin.toFixed(3)];
   /** the friend is gone: everything that was driven over there is driven here from now on */
   race.adopt=()=>{for(const c of cars)c.remote=false};
+  /** no word from this car for over a second: where it stands here is only a guess, so nobody bumps into it or overtakes it */
+  const stray=c=>c.remote&&c.net&&race.t-c.net.t>1;
   function contact(){
     for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){let p=cars[i],q=cars[j];const ds=q.prog-p.prog,da=q.a-p.a;
-      if(Math.abs(ds)>=LEN||Math.abs(da)>=WID)continue;
+      if(Math.abs(ds)>=LEN||Math.abs(da)>=WID||stray(p)||stray(q))continue;
       if(LEN-Math.abs(ds)<(WID-Math.abs(da))*1.4){ // nose to tail
         const [b,f]=ds>0?[p,q]:[q,p],dv=b.v-f.v,o=LEN-Math.abs(ds);if(!b.remote)b.prog-=o*.7;if(!f.remote)f.prog+=o*.3;
         if(dv>0){if(!b.remote)b.v-=dv*.72;if(!f.remote)f.v+=dv*.34;const h=clamp(dv/22,0,1);if(h>.06)for(const c of[b,f]){c.bump=h;emit('bump',c,h)}}
@@ -112,7 +119,7 @@ export function makeRace(T,player,rivals,{skill=1,seed=1,easy=TUNE.easy,duel=''}
       if(!c.remote)rail(c,dt);c.hit=Math.max(0,c.hit-dt*2.6);c.bump=Math.max(0,c.bump-dt*3);
     }
     contact();
-    player.draft=false;if(!player.fin)for(const o of cars)if(o!==player){const d=o.prog-player.prog;if(d>5&&d<26&&Math.abs(o.a-player.a)<1.7&&player.v>30)player.draft=true;
+    player.draft=false;if(!player.fin)for(const o of cars)if(o!==player&&!stray(o)){const d=o.prog-player.prog;if(d>5&&d<26&&Math.abs(o.a-player.a)<1.7&&player.v>30)player.draft=true;
       const was=o.gap;o.gap=d;if(was>0&&d<=0&&Math.abs(o.a-player.a)<2.9&&player.v>o.v+2&&player.v>35){race.near++;player.nitro=Math.min(1,player.nitro+.07);emit('pass',player,1)}}
     for(const c of cars){c.s=T.wrap(T.start+c.prog);if(!c.fin&&!c.remote&&c.prog>=T.total){c.fin=race.t;if(c===player)race.events.push({type:'finish'})}}
     const order=[...cars].sort((x,y)=>(x.fin||1e9)-(y.fin||1e9)||y.prog-x.prog);order.forEach((c,i)=>c.rank=i+1);race.order=order;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {TRACKS,makeTrack,clamp,lerp,rng} from './track.js';
-import {makeCar,makeRace,DT,FIELD,DUEL} from './sim.js';
-import {net,connect,leave,send,listen,canNet,invite,hostNow} from './net.js';
+import {makeCar,makeRace,clockOf,DT,FIELD,DUEL} from './sim.js';
+import {net,connect,leave,send,listen,canNet,invite,hostNow,quiet} from './net.js';
 import {buildWorld,canvasTex} from './world.js';
 import {CARS,PAINTS,UPG,upCost,specOf,makeModel,disposeModel,pose,loadCar,anyCar,gotCar,lately} from './cars.js';
 import {picture,soon} from './load.js';
@@ -61,7 +61,7 @@ async function setHero(id=save.car){const n=++heroN,c=PAINTS[paintOf(id)][1],k=[
   const m=await makeModel(id,c,gotCar(id,q.detail<2),q.shadows);if(n!==heroN)return disposeModel(m);disposeModel(hero);hero=m;hero0=k;scene.add(hero)}
 const still={v:0,st:-.35,brake:false,boost:false,thr:0};
 function park(){if(!hero)return;pose(hero,T,28,2.6,0,0,still,0);hero.visible=true}
-function clearRace(){models.forEach(disposeModel);models=[];race=null;$('tags').textContent=''}
+function clearRace(){settle();models.forEach(disposeModel);models=[];race=null;$('tags').textContent=''}
 // ---------- race ----------
 const NAMES=['Mara','Oskar','Juno','Teo','Ilse','Ravi','Kit','Noor','Bruno','Wren'],paintOf=id=>save.paint[id]??CARS.findIndex(c=>c.id===id);
 /** everything that has to be fresh when the lights go on */
@@ -85,14 +85,18 @@ async function startRace(){
 }
 // ---------- race against a friend ----------
 // Each computer drives its own car; the host also drives the four rivals. Reports go out 20 times a second and carry the race time.
-let pick={track:0,tier:0},note='',wait=null,sent=0,listT=0;
+let pick={track:0,tier:0},note='',wait=null,sent=0,listT=0,shown=0,called=false;
+const SEEN=4000; // ms the result stays up when the friend starts the next race at once
 const me=()=>({car:CARS.findIndex(c=>c.id===save.car),paint:paintOf(save.car)}),num3=(v,n)=>Number.isInteger(v)&&v>=0&&v<n;
 function join(code){code=String(code).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);if(code.length<5){note='The code has 5 letters and digits';show('lobby');return}note='Looking for the race…';connect(code,me());show('lobby')}
 function hostStart(){
   if(!net.host||!net.peer||!net.free||building)return;const R=rng(Date.now()),mix=n=>[...Array(n).keys()].sort(()=>R()-.5),cars=mix(CARS.length),used=[me().paint,net.peer.paint],paints=mix(PAINTS.length).filter(i=>!used.includes(i)),names=mix(NAMES.length);
   const m={k:'start',r:++net.round,...pick,seed:Date.now()&65535,bots:[0,1,2,3].map(i=>[cars[i],paints[i],names[i]])};send(m);startDuel(m)}
 async function startDuel(m){
-  while(building)await nap();if(!net.peer)return;
+  while(building)await nap();const pal=net.peer;if(!pal)return;
+  // The host may press Race again before the guest has even seen the result. It stays up for SEEN ms; the host's page loads meanwhile and waits. Nobody over there drives the old race any more, so its rivals finish here.
+  if(!net.host&&race?.duel&&endT){called=race.alone=true;race.adopt();if(state==='paused')ACT.resume();const end=performance.now()+SEEN+2500; // a hidden page never gets to its result
+    while(net.peer===pal&&race&&performance.now()<(state==='result'?shown+SEEN:end))await nap();called=false;if(net.peer!==pal||building)return}
   building=true;net.round=m.r;net.free=false;suspend(false);$('settings').hidden=true;sign(.2,TRACKS[m.track].name);
   const mine={go:null,ready:0};wait=mine;
   try{
@@ -103,13 +107,14 @@ async function startDuel(m){
     if(net.host){mine.ready++;ready()}else send({k:'ready',r:m.r});
     const t0=performance.now();while(mine.go===null&&net.peer&&performance.now()-t0<45e3)await nap();
     if(mine.go===null)throw new Error(net.peer?'Your friend could not open the race':'Your friend left');
-    last=performance.now();race.t=(last-mine.go)/1000;building=false;signOff();show('race');
+    last=performance.now();race.clock=clockOf(mine.go,last,Date.now());race.t=race.clock.at(last);building=false;signOff();show('race');
   }catch(e){note=e.message;building=false;race=null;clearRace();signOff();net.free=true;park();show('lobby')}
   if(wait===mine)wait=null;
 }
 /** both have loaded: agree on one moment for the start, in the host's time */
 function ready(){if(wait&&wait.ready>1){const at=performance.now()+3500+net.rtt/2;send({k:'go',r:net.round,at});wait.go=at}}
-function beat(){const n=performance.now();if(n-sent<48||!net.peer)return;sent=n;send({k:'s',r:race.round,t:+race.t.toFixed(3),c:(race.duel==='host'?[race.player,...race.cars.slice(2)]:[race.player]).map(race.pack)})}
+/** when nothing comes back the line may be dead: then only two reports a second, so that no long queue waits for the network */
+function beat(){const n=performance.now();if(n-sent<(quiet()>1000?500:48)||!net.peer)return;sent=n;send({k:'s',r:race.round,t:+race.t.toFixed(3),c:(race.duel==='host'?[race.player,...race.cars.slice(2)]:[race.player]).map(race.pack)})}
 function friendGone(txt){if(race?.duel&&!race.alone){race.alone=true;race.adopt();if(state==='race'||state==='paused')toast(txt)}}
 listen({
   room(){note='';if(state==='lobby')lobby()},ping(){if(state==='lobby')$('lPing').textContent=pingText()},
@@ -117,21 +122,21 @@ listen({
   left(){friendGone('Your friend left');note='Your friend left';if(state==='lobby')lobby();if(state==='result')duelResult()},
   fail(x){friendGone('Connection lost');note={none:'No race with this code. Check it with your friend',full:'This race already has two players',busy:'The race server is full. Try again in a few minutes',version:'You and your friend have different versions. Both reload the page',lost:'The connection was lost. Create the race again',idle:'Nobody joined for 20 minutes, so the race was closed'}[x]||'Could not reach the race server. Check your connection and try again';if(state==='lobby')lobby();if(state==='result')duelResult()},
   msg(m){
-    if(m.k==='s'){if(!race?.duel||race.alone||m.r!==race.round||!Array.isArray(m.c))return;race.report(race.cars[1],m.t,m.c[0]);if(race.duel==='guest')for(let i=1;i<5;i++)if(m.c[i])race.report(race.cars[i+1],m.t,m.c[i])}
+    if(m.k==='s'){if(!race?.duel||race.alone||m.r!==race.round||!Array.isArray(m.c)||!Number.isFinite(m.t))return;race.clock?.hear(m.t,performance.now(),Date.now(),net.rtt);race.report(race.cars[1],m.t,m.c[0]);if(race.duel==='guest')for(let i=1;i<5;i++)if(m.c[i])race.report(race.cars[i+1],m.t,m.c[i])}
     else if(m.k==='fin'&&m.r===net.round){net.free=true;const f=race?.duel&&race.round===m.r&&race.cars[1];if(f&&!f.fin&&m.dnf)f.dnf=true;else if(f&&!f.fin&&m.t>0&&m.t<9999)f.fin=+m.t;if(state==='result')duelResult()}
     else if(m.k==='gone'&&m.r===net.round){net.free=true;friendGone('Your friend went back to the lobby');if(state==='lobby')lobby();if(state==='result')duelResult()}
     else if(m.k==='ready'&&net.host&&m.r===net.round&&wait){wait.ready++;ready()}
     else if(net.host)return;
     else if(m.k==='pick'&&num3(m.track,TRACKS.length)&&num3(m.tier,3)){pick={track:m.track,tier:m.tier};if(state==='lobby')lobby()}
-    else if(m.k==='go'&&m.r===net.round&&wait&&Number.isFinite(m.at)){const at=performance.now()+(m.at-hostNow());wait.go=clamp(at,performance.now()-4000,performance.now()+9000)}
+    else if(m.k==='go'&&m.r===net.round&&wait&&Number.isFinite(m.at)){const at=performance.now()+(m.at-hostNow());wait.go=clamp(at,performance.now()-3e4,performance.now()+9000)}
     else if(m.k==='start'&&num3(m.track,TRACKS.length)&&num3(m.tier,3)&&Number.isInteger(m.r)&&Number.isInteger(m.seed)&&Array.isArray(m.bots)&&m.bots.length===4&&m.bots.every(b=>Array.isArray(b)&&num3(b[0],CARS.length)&&num3(b[1],PAINTS.length)&&num3(b[2],NAMES.length))){pick={track:m.track,tier:m.tier};startDuel(m)}
   }});
 function goLobby(){if(race?.duel&&!race.alone)send({k:'gone',r:race.round});clearRace();park();show('lobby')}
 function goodbye(){leave();note='';clearRace();park();show('home')}
 // A hidden tab, or one whose graphics card is gone, draws no frames, but the friend still needs our car and, from the host, the rivals.
-setInterval(()=>{if(!document.hidden&&!lost||building||!race?.duel||race.alone)return;const n=performance.now(),raw=(n-last)/1000;last=n;drive(raw);if(endT&&state!=='result'){endT+=raw;if(endT>1.9)results()}},200);
-function onEvent(e){const p=race.player;if(e.type==='dnf'){endT=.01;if(race.duel)send({k:'fin',t:0,dnf:1,r:race.round});else pay={rank:p.rank,st:0,time:0,dnf:true,rows:[['Not finished',0]],total:0};say('Time is up');sfx.no();return}
-  if(race.duel&&e.type==='finish'){endT=.01;send({k:'fin',t:p.fin,r:race.round});say('Finish');sfx.win();return}
+setInterval(()=>{if(!document.hidden&&!lost||building||!race?.duel||race.alone)return;const n=performance.now(),raw=(n-last)/1000;last=n;drive(raw,n);if(endT&&state!=='result'){endT+=raw;if(endT>1.9)results()}},200);
+function onEvent(e){const p=race.player;if(e.type==='dnf'){endT=.01;if(race.duel){settle();send({k:'fin',t:0,dnf:1,r:race.round})}else pay={rank:p.rank,st:0,time:0,dnf:true,rows:[['Not finished',0]],total:0};say('Time is up');sfx.no();return}
+  if(race.duel&&e.type==='finish'){endT=.01;settle();send({k:'fin',t:p.fin,r:race.round});say('Finish');sfx.win();return}
   if(e.type==='rail'){sfx.rail(e.x);shake=Math.max(shake,.25+e.x*.8);flash=Math.max(flash,e.x*.8);sparks(18)}
   else if(e.type==='bump'){sfx.bump(e.x);shake=Math.max(shake,.15+e.x*.5)}
   else if(e.type==='pass'){sfx.pass();race.driftPay+=25;toast('Overtake +25')}
@@ -187,7 +192,7 @@ function frame(now){
   const open=race?.duel&&!race.alone;if(state==='paused'&&!open)return;let focus=hero.position; // a race against a friend runs on behind the menu
   if(world.e.night)beam.intensity=(state==='result'?10:60)*world.e.night; // the result camera looks straight into the headlights
   if(race&&(state==='race'||state==='result'||state==='paused')){
-    const out=state==='result';drive(open?raw:dt);
+    const out=state==='result';drive(open?raw:dt,now);
     const al=acc/DT,p=race.player,I=(c,a,b)=>c[a]===undefined?c[b]:lerp(c[a],c[b],al);
     race.cars.forEach((c,i)=>{const m=i?models[i-1]:hero;pose(m,T,I(c,'p0','prog'),I(c,'a0','a'),I(c,'h0','psi'),I(c,'l0','slip'),c,dt);if(i){const d=c.prog-p.prog;m.visible=(d>(out?-420:-60)&&d<420||T.closed&&Math.abs(d)>T.len-60)&&(!out||m.position.distanceToSquared(camera.position)>9)}});
     if(!out)camRace(dt,I(p,'p0','prog'),I(p,'a0','a'),p);else{spin+=dt*.35;camResult();hero.visible=true}
@@ -201,9 +206,9 @@ function frame(now){
   smoke.userData.step(dt);world.update(dt,camera,focus,t);camV.copy(camera.position).sub(camP).divideScalar(Math.max(dt,.004));camP.copy(camera.position);if(weather){const u=weather.material.uniforms;u.t.value=t;u.cam.value.copy(camera.position);if(camV.length()<140)u.vel.value.lerp(camV,.2)}
   draw();
 }
-/** run the simulation on by the time that has passed; a race against a friend never skips time, so both clocks stay together */
-function drive(raw){const open=race.duel&&!race.alone,inp=state==='race'?input():{steer:0,gas:0,brake:0},cap=open?1500:14;acc+=open?Math.min(raw,12):Math.min(raw,.1);let n=0;
-  while(acc>=DT&&n++<cap){for(const c of race.cars){c.p0=c.prog;c.a0=c.a;c.h0=c.psi;c.l0=c.slip}race.step(inp);acc-=DT;if(race.events.length){for(const e of race.events)onEvent(e);race.events.length=0}}if(n>=cap)acc=0;if(open)beat()}
+/** Run the simulation on by the time that has passed. A race against a friend is run on to what its clock says, however long the page stood still, so both computers always agree on the time; a whole minute takes less than 0.1 s. */
+function drive(raw,now){const open=race.duel&&!race.alone,inp=state==='race'?input():{steer:0,gas:0,brake:0};acc=open?Math.max(0,race.clock.at(now)-race.t):acc+Math.min(raw,.1);const cap=open?4e4:14,late=acc>1;let n=0;
+  while(acc>=DT&&n++<cap){for(const c of race.cars){c.p0=c.prog;c.a0=c.a;c.h0=c.psi;c.l0=c.slip}race.step(inp);acc-=DT;if(race.events.length){for(const e of race.events)if(!late||e.type!=='rail'&&e.type!=='bump')onEvent(e);race.events.length=0}}if(n>=cap)acc=0;if(open)beat()}
 // Keep it smooth: when frames are late, first lower the resolution, then the detail.
 let wN=0,wS=0;function watch(raw){if(save.quality!=='auto'||document.hidden||raw>.25)return;wN++;wS+=raw;if(wS<1.5)return;const ms=wS/wN*1000;wN=wS=0;if(ms>21.5)slow++;else slow=0;if(slow){if(ms<27&&scale>.8){scale-=.1;resize()}else if(level!=='low'){level=level==='high'?'medium':'low';change(s=>{s.auto=level});q=LEVELS[level];scale=1;renderer.shadowMap.enabled=!!q.shadows;world.sun.castShadow=!!q.shadows;resize()}else if(scale>.62){scale-=.12;resize()}slow=0}}
 function resize(){const w=innerWidth,h=innerHeight,pr=Math.min(q.pr,devicePixelRatio||1)*scale;renderer.setPixelRatio(pr);renderer.setSize(w,h,false);renderer.shadowMap.type=level==='high'?THREE.PCFSoftShadowMap:THREE.PCFShadowMap;post.msaa(q.msaa);post.size(Math.round(w*pr),Math.round(h*pr));camera.aspect=w/h;camera.updateProjectionMatrix();smoke.userData.mat.uniforms.h.value=h*pr;if(weather)weather.material.uniforms.h.value=h*pr;if(state==='paused'&&!lost&&!building)draw()}
@@ -249,14 +254,17 @@ function lobby(){
 }
 /** a time stands here only when the car has really crossed the line; the list is written again while the others come in */
 function rows(){return race.order.map((c,i)=>`<li class="${c===race.player?'me':race.duel&&c===race.cars[1]?'pal':''}"><span>${i+1}</span><span>${c.name}, ${CARS.find(x=>x.id===c.id).name}</span><span>${c.fin?fmt(c.fin):c.dnf?'not finished':'racing'}</span></li>`).join('')}
+/** Coins of a race against a friend, booked at the finish line. A friend's time that arrives late can still change the place, then the difference is booked. */
+function settle(){const p=race?.player;if(!race?.duel||!p.fin&&!p.dnf||race.place===p.rank)return;const old=race.pay?.total||0,rows=p.dnf?[['Not finished',0]]:[[ord(p.rank)+' place',prize(p.rank)],...(race.driftPay?[['Drifts and overtakes',race.driftPay]]:[])];
+  race.place=p.rank;race.pay={rank:p.rank,st:0,time:p.fin,dnf:p.dnf,rows,total:rows.reduce((a,b)=>a+b[1],0)};const more=race.pay.total-old;if(more)change(s=>{s.coins=Math.max(0,s.coins+more)})}
+function payTable(){$('rPay').innerHTML=pay.rows.map(r=>`<tr><td>${r[0]}</td><td>${num(r[1])}</td></tr>`).join('')+`<tr><td>Coins</td><td>+${num(pay.total)}</td></tr>`}
 /** called again while others are still coming in */
-function duelResult(){if(!race?.duel||!race.player.fin&&!race.player.dnf)return;const p=race.player,f=race.cars[1],d=f.fin-p.fin;$('rPos').textContent=p.dnf?'Time is up':p.rank===1?'Victory':ord(p.rank)+' place';$('rList').innerHTML=rows();
+function duelResult(){if(!race?.duel||!race.player.fin&&!race.player.dnf)return;settle();if(pay!==race.pay){pay=race.pay;payTable()}const p=race.player,f=race.cars[1],d=f.fin-p.fin;$('rPos').textContent=p.dnf?'Time is up':p.rank===1?'Victory':ord(p.rank)+' place';$('rList').innerHTML=rows();
   $('rDuel').textContent=p.dnf?f.fin?'Your friend reached the finish, you did not':f.dnf?'Neither of you reached the finish':race.alone?'Your friend left the race':'Your friend is still racing':f.dnf?'Your friend did not reach the finish':f.fin?Math.abs(d)<.005?'A dead heat with your friend':d>0?`You beat your friend by ${d.toFixed(2)} s`:`Your friend was ${(-d).toFixed(2)} s faster`:race.alone?'Your friend left the race':'Your friend is still racing';
-  $('againBtn').hidden=race.duel!=='host';$('againBtn').disabled=!net.peer||!net.free;$('rWait').textContent=!net.peer?'Your friend is no longer connected.':race.duel==='guest'?'Your friend starts the next race.':''}
-function results(){if(race.duel){const p=race.player,place=prize(p.rank);pay={rank:p.rank,st:0,time:p.fin,dnf:p.dnf,rows:p.dnf?[['Not finished',0]]:[[ord(p.rank)+' place',place],...(race.driftPay?[['Drifts and overtakes',race.driftPay]]:[])]};pay.total=pay.rows.reduce((a,b)=>a+b[1],0);if(pay.total)change(s=>{s.coins+=pay.total})}
+  $('againBtn').hidden=race.duel!=='host';$('againBtn').disabled=!net.peer||!net.free;$('rWait').textContent=!net.peer?'Your friend is no longer connected.':race.duel==='guest'?called?'Your friend has started the next race. It opens in a moment.':'Your friend starts the next race.':''}
+function results(){if(race.duel){settle();pay=race.pay}shown=performance.now();
   spin=0;show('result');$('rPos').textContent=pay.dnf?'Time is up':pay.rank===1?'Victory':ord(pay.rank)+' place';$('rTime').textContent=pay.dnf?'The others were home and you were still on the road':fmt(pay.time)+(pay.record?', your best time':'');$('rStars').innerHTML='★'.repeat(pay.st)+`<span class="off">${'★'.repeat(3-pay.st)}</span>`;
-  $('rPay').innerHTML=pay.rows.map(r=>`<tr><td>${r[0]}</td><td>${num(r[1])}</td></tr>`).join('')+`<tr><td>Coins</td><td>+${num(pay.total)}</td></tr>`;
-  $('rList').innerHTML=rows();if(race.duel)return duelResult();
+  payTable();$('rList').innerHTML=rows();if(race.duel)return duelResult();
   const n=nextEvent();$('nextBtn').firstChild.textContent=n?'Next race':'Race again';document.querySelector('#result [data-a=retry]').hidden=!n}
 /** the next race without a star: the following road first, at the same level or the best open one below it, then everything in order */
 function nextEvent(){if(!pay?.st)return null;const free=(j,k)=>open(j)&&tierOpen(j,k)&&!save.stars[TRACKS[j].id+k],i=save.track+1;if(i<TRACKS.length)for(let k=save.tier;k>=0;k--)if(free(i,k))return[i,k];for(let k=0;k<3;k++)for(let j=0;j<TRACKS.length;j++)if(free(j,k))return[j,k];return null}
